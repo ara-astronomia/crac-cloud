@@ -266,3 +266,16 @@ test('live Gantt follows active steps, frozen pause, actual durations and comple
     assert.equal(position(model,true,run),1);
     assert.equal(position(model,false,run),1);
 });
+
+test('Scheduler INDIGO retains a group and its position across JSON export', () => {
+    const tasks=['A','B'].map(n=>({filename:n+'.task',source:'// @task '+n}));
+    const group=scheduler.taskRow(tasks);
+    const rows=[row('PANEL_OFF'),group,row('PARK')];
+    const restored=scheduler.readMacro(scheduler.writeMacro('Test',rows));
+    const result=compile('Test',restored.rows);
+    assert.deepEqual(result.errors,[]);
+    assert.deepEqual(result.plan.steps[1].ain.tasks,tasks);
+    assert.equal(result.plan.steps.length,3);
+    assert.throws(()=>scheduler.taskRow([tasks[0],tasks[0]]));
+    assert.throws(()=>scheduler.taskRow([]));
+});

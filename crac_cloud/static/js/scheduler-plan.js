@@ -59,6 +59,20 @@ const schedulerPlan = (() => {
         return {kind, enabled:true, seconds:kind === 'DELAY' ? 60 : 900,
                 time:'', transition:false, autolight:false, ...(kind === 'AIN' ? {filename:'',source:'',wait:true} : {})};
     }
+    function taskRow(tasks) {
+        if (!Array.isArray(tasks) || !tasks.length || tasks.length > 32)
+            throw Error('Seleziona da 1 a 32 Task.');
+        const names = new Set();
+        for (const t of tasks) {
+            if (typeof t?.filename !== 'string' || !/^[^/\\\x00-\x1f]{1,120}\.task$/i.test(t.filename)
+                || typeof t.source !== 'string' || new Blob([t.source]).size > 65536)
+                throw Error('File .task non valido o oltre 64 KiB.');
+            const name = t.source.match(/^\s*\/\/[ \t]*@task[ \t]+(.+)$/m)?.[1].trim();
+            if (!name || names.has(name.toLowerCase())) throw Error('Nome @task assente o duplicato in '+t.filename);
+            names.add(name.toLowerCase());
+        }
+        return {...row('AIN'), tasks, filename:'Scheduler · '+tasks.length+' Task', wait:true};
+    }
     function ainRow(filename, source, wait = true) {
         if (typeof filename !== 'string' || !/^[^/\\\x00-\x1f]{1,120}\.js$/i.test(filename)
             || typeof source !== 'string' || typeof wait !== 'boolean'
@@ -81,6 +95,13 @@ const schedulerPlan = (() => {
             if (pendingAin && (k === 'AIN' || Object.hasOwn(commands,k)))
                 fail('Aggiungi WAIT · Completamento sequenza INDIGO prima del comando.');
             if (k === 'AIN') {
+                if (r.tasks) {
+                    try {
+                        const group = taskRow(r.tasks);
+                        steps.push({ain:{filename:group.filename,tasks:group.tasks}});
+                    } catch (e) { fail(e.message); }
+                    return;
+                }
                 try { ainRow(r.filename,r.source,r.wait); } catch (e) { fail(e.message); return; }
                 steps.push({ain:{filename:r.filename,source:r.source,background:!r.wait}});
                 pendingAin = !r.wait;
@@ -135,6 +156,10 @@ const schedulerPlan = (() => {
             const invalid = () => { throw Error('Azione ' + (i+1) + ' non valida nella macro.'); };
             const k = a?.kind;
             if (typeof k !== 'string') invalid();
+            if (k === 'INDIGO_TASKS') {
+                if (Object.keys(a).length !== 2) invalid();
+                return taskRow(a.tasks);
+            }
             if (k === 'AIN') {
                 if (Object.keys(a).length !== 4 || typeof a.wait !== 'boolean') invalid();
                 return ainRow(a.filename,a.source,a.wait);
@@ -164,6 +189,7 @@ const schedulerPlan = (() => {
     function writeMacro(name, rows) {
         const actions = rows.filter(r => r.enabled).map(r => {
             const kind = r.kind;
+            if (kind === 'AIN' && r.tasks) return {kind:'INDIGO_TASKS',tasks:r.tasks};
             if (kind === 'AIN') return {kind,filename:r.filename,source:r.source,wait:r.wait};
             if (kind === 'TIME') return {kind,time:r.time};
             if (['DELAY','MANUAL','AIN_FINISHED'].includes(kind)) return {kind,seconds:Number(r.seconds)};
@@ -175,6 +201,6 @@ const schedulerPlan = (() => {
         readMacro(text);
         return text;
     }
-    return {ainRow, commands, conditions, macros, roles, deviceAction, preset, row, compile, readMacro, writeMacro};
+    return {taskRow, ainRow, commands, conditions, macros, roles, deviceAction, preset, row, compile, readMacro, writeMacro};
 })();
 if (typeof module !== 'undefined') module.exports = schedulerPlan;

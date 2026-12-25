@@ -30,9 +30,12 @@
 <p>Esporta solo le azioni attive. Le azioni importate vengono aggiunte in fondo e restano in memoria fino alla chiusura o al ricaricamento della pagina.</p>
 <div class="ainImport">
 <div class="bar"><button id="importAin">Importa sequenza INDIGO</button>
+<button id="importTasks">Importa Scheduler INDIGO</button>
+<input hidden id="taskFiles" type="file" accept=".task" multiple>
 <input hidden id="ainFiles" type="file" accept=".js" multiple>
 <label>Inserisci <select id="ainPosition"><option value="">In fondo</option></select></label></div>
 <p>Seleziona uno o più file .js esportati da Ain. Ogni file diventa un’azione e il suo contenuto resta nella macro JSON.</p>
+<p>Scheduler INDIGO · Seleziona fino a 32 file .task con nomi @task diversi per creare una sola azione. CRaC attende tutti i Task. Prima dell’avvio verifica che la coda in AIN sia vuota e senza hook. I Task restano in AIN al termine.</p>
 <details><summary>Preparazione e comandi supportati</summary>
 <p>Attiva lo Scripting Agent in INDIGO. Prima delle pose accendi l’alimentatore CCD e collega la camera all’Imager Agent. Per scegliere un filtro collega anche la ruota portafiltri.</p>
 <p>Sono supportati i file Ain lineari con una chiamata per riga, raffreddamento, filtro, impostazioni della camera, attese e serie di pose. Usa «Verifica sul server» per controllare le istruzioni. Sono esclusi script liberi e cicli.</p>

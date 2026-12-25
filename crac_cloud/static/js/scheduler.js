@@ -143,12 +143,29 @@
             };
             line.append(select);
             if (r.kind === 'AIN') {
-                field('Attendi completamento','checkbox','wait');
+                if (!r.tasks) field('Attendi completamento','checkbox','wait');
                 const details = document.createElement('details');
                 const summary = document.createElement('summary');
                 summary.textContent = 'Mostra istruzioni';
                 const code = document.createElement('pre');
-                code.textContent = r.source;
+                code.textContent = r.tasks ? r.tasks.map(t=>t.filename+'\n'+t.source).join('\n\n') : r.source;
+                if (r.tasks) {
+                    summary.textContent = 'Task · attesa fino al completamento';
+                    r.tasks.forEach((task,index) => {
+                        const entry = document.createElement('div');
+                        entry.textContent = task.filename+' ';
+                        if (r.tasks.length > 1) {
+                            const remove = document.createElement('button');
+                            remove.textContent = 'Rimuovi Task';
+                            remove.onclick = () => {
+                                Object.assign(r,schedulerPlan.taskRow(r.tasks.filter((_,i)=>i!==index)),{enabled:r.enabled});
+                                draw();
+                            };
+                            entry.append(remove);
+                        }
+                        details.append(entry);
+                    });
+                }
                 details.append(summary,code);
                 li.append(details);
             }
@@ -204,6 +221,26 @@
     el('add').onclick = () => { rows.push(row('TIME')); draw(); };
     const fileInput = el('macroFile');
     const report = text => { el('macroStatus').textContent = text; };
+    const taskFiles = el('taskFiles');
+    el('importTasks').onclick = () => taskFiles.click();
+    taskFiles.onchange = async () => {
+        const files = Array.from(taskFiles.files);
+        taskFiles.value = '';
+        if (!files.length) return;
+        const before = revision;
+        const position = el('ainPosition').value;
+        try {
+            if (rows.length >= 500 || files.length > 32 || files.reduce((n,f)=>n+f.size,0)>256*1024)
+                throw Error('Limite di 500 azioni, 32 Task o 256 KiB superato.');
+            const group = schedulerPlan.taskRow(await Promise.all(files.map(async file =>
+                ({filename:file.name,source:await file.text()}))));
+            if (before !== revision) throw Error('La sessione è cambiata. Ripeti l’importazione.');
+            rows.splice(position === '' ? rows.length : Number(position),0,group);
+            el('ainPosition').value = '';
+            draw();
+            report(group.filename+' · Verifica sul server prima di avviare.');
+        } catch (e) { report('Importazione non riuscita. '+e.message); }
+    };
     const ainFiles = el('ainFiles');
     el('importAin').onclick = () => ainFiles.click();
     ainFiles.onchange = async () => {
