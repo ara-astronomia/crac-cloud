@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduler · CRaC</title>
+<link rel="stylesheet" href="scheduler.css">
+<header><a href="/">← CRaC</a><span>OSSERVATORIO DI FRASSO SABINO</span></header>
+<main id="settings" hidden>
+<section class="bar"><h1>Dispositivi INDIGO</h1><a href="#scheduler">← Scheduler</a></section>
+<p>Seleziona i nomi pubblicati dagli Agent. Salvare la scelta non connette né disconnette gli strumenti.</p>
+<div class="bar"><button id="refreshDevices">Aggiorna elenco</button><span id="deviceState" role="status"></span></div>
+<section class="box"><h2>Montatura</h2><p>Il nome viene letto da [indigo] name in config.ini.</p><div id="mountGroup"></div></section>
+<section class="box"><h2>Ripresa</h2><div id="imagerGroup"></div></section>
+<section class="box"><h2>Autoguida · facoltativa</h2><p>Lascia entrambe le selezioni vuote se non usi la guida.</p><div id="guideGroup"></div></section>
+<div class="bar"><button class="primary" id="saveDevices" disabled>Salva dispositivi</button><a href="#scheduler">Torna allo Scheduler</a></div>
+<p id="deviceResult" role="status"></p>
+</main>
+<main id="editor">
+<section class="bar"><h1>Scheduler</h1><a href="#dispositivi">Impostazioni dispositivi</a><span id="status" role="status">Verifica server…</span></section>
+<section class="box">
+<div class="bar"><label>Sequenza <input id="name" maxlength="80" value="Sessione osservativa"></label>
+<select id="saved" aria-label="Bozze locali"></select><button id="load">Carica</button><button id="save">Salva bozza</button></div>
+<p id="storage" role="status"></p>
+<div class="bar"><strong>Aggiungi azioni</strong><button id="openPlan">+ Avvio osservatorio</button>
+<button id="closePlan">+ Chiusura osservatorio</button></div>
+<div class="bar"><strong>Macro JSON</strong>
+<button id="importMacro">Importa macro</button>
+<input hidden id="macroFile" type="file" accept=".json,application/json">
+<button id="exportMacro">Esporta macro</button></div>
+<p>Esporta solo le azioni attive. Le azioni importate vengono aggiunte in fondo e restano in memoria fino alla chiusura o al ricaricamento della pagina.</p>
+<div class="ainImport">
+<div class="bar"><button id="importAin">Importa sequenza INDIGO</button>
+<button id="importTasks">Importa Scheduler INDIGO</button>
+<input hidden id="taskFiles" type="file" accept=".task" multiple>
+<input hidden id="ainFiles" type="file" accept=".js" multiple>
+<label>Inserisci <select id="ainPosition"><option value="">In fondo</option></select></label></div>
+<p>Seleziona uno o più file .js esportati da Ain. Ogni file diventa un’azione e il suo contenuto resta nella macro JSON.</p>
+<p>Scheduler INDIGO · Seleziona fino a 32 file .task con nomi @task diversi per creare una sola azione. CRaC attende tutti i Task. Prima dell’avvio verifica che la coda in AIN sia vuota e senza hook. I Task restano in AIN al termine.</p>
+<details><summary>Preparazione e comandi supportati</summary>
+<p>Attiva lo Scripting Agent in INDIGO. Prima delle pose accendi l’alimentatore CCD e collega la camera all’Imager Agent. Per scegliere un filtro collega anche la ruota portafiltri.</p>
+<p>Sono supportati i file Ain lineari con una chiamata per riga, raffreddamento, filtro, impostazioni della camera, attese e serie di pose. Usa «Verifica sul server» per controllare le istruzioni. Sono esclusi script liberi e cicli.</p>
+<p>Per Unpark, Park, tracking e puntamenti servono tetto completamente aperto, telemetria CRaC valida e montatura collegata al Mount Agent. Precise Goto richiede anche un solver con Mount Agent e Imager Agent associati.</p>
+<p>«Attendi completamento» mantiene la sequenza in primo piano. Se togli la spunta, inserisci «WAIT · Completamento sequenza INDIGO» prima di qualunque altro comando. Nel frattempo puoi aggiungere attese.</p>
+</details>
+</div>
+<p id="macroStatus" role="status"></p>
+<p id="configured"></p>
+<p id="zone"></p>
+<details class="gantt" open>
+<summary>Diagramma delle azioni <span id="ganttSummary"></span></summary>
+<p id="ganttEmpty">Aggiungi o importa azioni per visualizzare la sequenza.</p>
+<div id="ganttBody" hidden>
+<div class="bar"><button id="ganttOrder">Sequenza</button><button id="ganttTime">Tempi minimi</button><button id="ganttNow">Ricalcola da ora</button></div>
+<div class="ganttKey"><span>◆ Comando</span><span>▬ Attesa</span><span>▰ Ora assoluta</span><span>◇ Condizione</span><span>▣ Sequenza INDIGO</span></div>
+<div id="ganttLive" hidden></div>
+<div id="ganttChart" tabindex="0" role="region" aria-label="Diagramma delle azioni attive"></div>
+<p id="ganttNote"></p></div></details>
+<div class="bar bulkActions">
+<label><input type="checkbox" id="selectAll" disabled> Seleziona tutte</label>
+<span id="selectedCount" role="status"></span>
+<button type="button" id="deleteSelected" disabled>Elimina selezionate</button>
+</div>
+<ol id="steps"></ol>
+<button id="add">+ Azione</button>
+</section>
+<section class="box"><h2>Controlli e promemoria INDIGO</h2>
+<p>Gli orari di INDIGO vanno verificati manualmente. Le attese condizionali sospendono la sequenza alla scadenza.</p>
+<ul id="warnings"></ul>
+<div class="bar"><button id="validate">Verifica sul server</button><button class="primary" id="start" disabled>Avvia</button>
+<button id="pause" disabled>Pausa</button><button id="resume" disabled>Riprendi</button><button id="stop" disabled>Arresta</button></div>
+<p id="result" role="status"></p></section>
+</main>
+<script src="js/scheduler-plan.js"></script>
+<script src="js/scheduler-gantt.js"></script>
+<script src="js/scheduler.js"></script>
+<script src="js/scheduler-devices.js"></script>
+</html>

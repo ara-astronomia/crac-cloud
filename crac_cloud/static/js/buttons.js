@@ -90,7 +90,7 @@ export function updateCoverMirrorUI(data) {
     if (!btn || !data.gui || !data.gui.label) return;
 
     const gui = data.gui;
-    btn.textContent = labelText(gui.label);
+    btn.textContent = gui.label === 'LABEL_DISABLE' ? 'Escluso (test)' : labelText(gui.label);
     enableCommand(btn, !gui.is_disabled);
     btn.dataset.action = gui.metadata || '';
 

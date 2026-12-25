@@ -1,0 +1,281 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import scheduler from '../../crac_cloud/static/js/scheduler-plan.js';
+
+const {compile, row, macros} = scheduler;
+
+test('active steps keep their order and autolight is specific to park/flat', () => {
+    const rows = ['TIME','FLAT','FLAT_POSITION','PANEL_ON'].map(row);
+    rows[0].enabled = false;
+    rows[1].autolight = true;
+    const result = compile(' Flat ',rows);
+    assert.deepEqual(result.errors,[]);
+    assert.deepEqual(result.plan,{name:'Flat',steps:[
+        {command:{action:'FLAT',autolight:true}},
+        {wait:{condition:'FLAT_POSITION',timeout_seconds:900,require_transition:false}},
+        {command:{action:'PANEL_ON'}},
+    ]});
+});
+
+test('wait until uses a dated instant across midnight and rejects reversed order', () => {
+    const now = Date.parse('2026-12-22T23:59:00Z');
+    const target = {...row('TIME'),time:'2026-12-23T00:01:00Z'};
+    const delay = row('DELAY');
+    const {plan,errors} = compile('Night',[delay,target],now);
+    assert.deepEqual(errors,[]);
+    assert.equal(plan.steps[1].wait.until_unix_ms,String(now+120000));
+    delay.seconds = 150;
+    assert.equal(compile('Night',[delay,target],now).errors.length,1);
+});
+
+test('missing dates, invalid seconds and empty plans fail locally', () => {
+    for (const rows of [[],[row('TIME')],[{...row('DELAY'),seconds:0}],
+        [{...row('PARKED'),seconds:1.5}],[{...row('DELAY'),seconds:2**32}]]) {
+        assert.ok(compile('Night',rows).errors.length);
+    }
+});
+
+test('wait next park requires a transition', () => {
+    const result = compile('Park',[{...row('PARKED'),transition:true}]);
+    assert.equal(result.plan.steps[0].wait.require_transition,true);
+    assert.ok(result.warnings.length);
+});
+
+test('all presets compile and shutdown waits for roof before power off', () => {
+    for (const preset of Object.values(macros)) {
+        assert.deepEqual(compile('Session',preset.map(row)).errors,[]);
+    }
+    const closing = macros.closePlan;
+    assert.ok(closing.indexOf('ROOF_CLOSED') > closing.indexOf('ROOF_CLOSE'));
+    assert.ok(closing.indexOf('TELE_POWER_OFF') > closing.indexOf('ROOF_CLOSED'));
+    assert.deepEqual(Object.keys(macros), ['openPlan','closePlan']);
+});
+
+test('offline editor adds a macro and reloads a draft without enabling start', async () => {
+    const {readFileSync} = await import('node:fs');
+    const {runInNewContext} = await import('node:vm');
+    class Element {
+        style = {};
+        children = [];
+        append(...items) { this.children.push(...items); }
+        replaceChildren(...items) { this.children = items; }
+        add(option) { this.append(option); }
+        setAttribute() {}
+        click() {}
+    }
+    const root = new URL('../../crac_cloud/static/',import.meta.url);
+    const html = readFileSync(new URL('scheduler.html',root),'utf8');
+    const nodes = Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(m=>[m[1],new Element()]));
+    nodes.name.value = 'Night';
+    const storage = new Map();
+    let download;
+    const context = {
+        Blob, URL:{createObjectURL(blob){ download = blob; return 'blob:test'; }},
+        setTimeout:()=>{},
+        schedulerPlan:scheduler, location:{protocol:'file:'}, Option:Element, confirm:()=>true,
+        localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+        document:{getElementById:id=>nodes[id],createElement:()=>new Element()},
+    };
+    context.schedulerGantt = runInNewContext(readFileSync(new URL('js/scheduler-gantt.js',root),'utf8')+'\nschedulerGantt',context);
+    runInNewContext(readFileSync(new URL('js/scheduler.js',root),'utf8'),context);
+    nodes.configured.names = {mount:'Mount Simulator'};
+    nodes.openPlan.onclick();
+    nodes.save.onclick();
+    nodes.add.onclick();
+    nodes.load.onclick();
+    assert.equal(nodes.steps.children.length,scheduler.preset('openPlan',['mount']).length);
+    assert.ok(nodes.start.disabled && nodes.validate.disabled);
+    nodes.exportMacro.onclick();
+    const text = await download.text();
+    assert.ok(!text.includes('Mount Simulator'));
+    const count = nodes.steps.children.length;
+    const before = [...storage];
+    nodes.macroFile.files = [download];
+    await nodes.macroFile.onchange();
+    await nodes.macroFile.onchange();
+    assert.equal(nodes.steps.children.length,count*3);
+    assert.equal(nodes.ganttChart.children.length,1+count*3);
+    assert.ok(nodes.save.disabled && nodes.start.disabled);
+    nodes.macroFile.files = [new Blob(['{'])];
+    await nodes.macroFile.onchange();
+    assert.match(nodes.macroStatus.textContent,/non riuscita/);
+    assert.equal(nodes.steps.children.length,count*3);
+    assert.deepEqual([...storage],before);
+    runInNewContext(readFileSync(new URL('js/scheduler.js',root),'utf8'),context);
+    assert.equal(nodes.steps.children.length,0);
+    nodes.add.onclick();
+    const source = 'var sequence = new Sequence();\nsequence.capture_batch(2, 3);\nsequence.start();';
+    const js = name => Object.assign(new Blob([source]),{name});
+    nodes.ainPosition.value = '0';
+    nodes.ainFiles.files = [js('M42.js'),js('M31.js')];
+    await nodes.ainFiles.onchange();
+    assert.equal(nodes.steps.children.length,3);
+    assert.equal(nodes.ganttChart.children[1].className,'ganttLine ganttRow ain');
+    assert.equal(nodes.steps.children[0].className,'ainStep');
+    nodes.ainFiles.files = [js('M42.js'),js('wrong.txt')];
+    await nodes.ainFiles.onchange();
+    assert.equal(nodes.steps.children.length,3);
+    nodes.steps.children[2].children[0].children.at(-1).children.at(-1).onclick();
+    nodes.exportMacro.onclick();
+    const portable = scheduler.readMacro(await download.text());
+    assert.deepEqual(portable.rows.map(r=>r.filename),['M42.js','M31.js']);
+    assert.ok(portable.rows.every(r=>r.wait && r.source===source));
+    const pick = nodes.steps.children[0].children[0].children[0];
+    pick.checked = true;
+    pick.onchange();
+    assert.ok(nodes.selectAll.indeterminate);
+    assert.equal(nodes.ganttChart.children.length,3);
+    context.confirm = () => false;
+    nodes.deleteSelected.onclick();
+    assert.equal(nodes.steps.children.length,2);
+    context.confirm = () => true;
+    nodes.deleteSelected.onclick();
+    assert.equal(nodes.steps.children.length,1);
+    nodes.exportMacro.onclick();
+    assert.equal(scheduler.readMacro(await download.text()).rows[0].filename,'M31.js');
+    nodes.add.onclick();
+    const enabled = nodes.steps.children[1].children[0].children[1].children[1];
+    enabled.checked = false;
+    enabled.oninput();
+    nodes.selectAll.checked = true;
+    nodes.selectAll.onchange();
+    assert.equal(nodes.selectedCount.textContent,'2 di 2 selezionate');
+    assert.equal(nodes.ganttChart.children.length,2);
+    nodes.deleteSelected.onclick();
+    assert.equal(nodes.steps.children.length,0);
+    assert.ok(nodes.selectAll.disabled && nodes.deleteSelected.disabled && nodes.ganttBody.hidden);
+    assert.deepEqual([...storage],before);
+});
+
+test('INDIGO presets place configured roles between power and CRaC polling', () => {
+    const keys = ['mount','camera','filterwheel','focuser'];
+    const opening = scheduler.preset('openPlan',keys);
+    const closing = scheduler.preset('closePlan',keys);
+    assert.deepEqual(opening, [
+        'TELE_POWER_ON','CCD_POWER_ON',
+        'INDIGO_MOUNT_CONNECT','INDIGO_CAMERA_CONNECT','INDIGO_FILTERWHEEL_CONNECT',
+        'INDIGO_FOCUSER_CONNECT','INDIGO_AVAILABLE','CONNECT','CONNECTED',
+        'ROOF_OPEN','ROOF_OPENED','CURTAINS_ENABLE',
+    ]);
+    assert.ok(opening.indexOf('CONNECT') > opening.indexOf('INDIGO_MOUNT_CONNECT'));
+    assert.ok(closing.indexOf('INDIGO_MOUNT_DISCONNECT') > closing.indexOf('ROOF_CLOSED'));
+    assert.ok(closing.indexOf('INDIGO_MOUNT_DISCONNECT') > closing.indexOf('DISCONNECT'));
+    assert.ok(!opening.includes('INDIGO_GUIDER_CONNECT'));
+    assert.deepEqual(scheduler.preset('openPlan'), macros.openPlan);
+
+});
+
+test('each INDIGO role has independent connect and disconnect actions', () => {
+    const rows = Object.keys(scheduler.roles).flatMap(key=>
+        [true,false].map(flag=>row(scheduler.deviceAction(key,flag))));
+    const result = compile('INDIGO',rows);
+    assert.deepEqual(result.errors,[]);
+    assert.equal(new Set(result.plan.steps.map(s=>s.command.action)).size,12);
+});
+
+test('shutdown confirms roof before disconnect and releases all configured roles after polling', () => {
+    const keys = ['mount','camera','filterwheel','focuser','guide_camera','guider'];
+    assert.deepEqual(scheduler.preset('closePlan',keys), [
+        'PARK','PARKED','CURTAINS_DISABLE','CURTAINS_DOWN','SAFE_POSITION',
+        'ROOF_CLOSE','ROOF_CLOSED','DISCONNECT',
+        'INDIGO_GUIDER_DISCONNECT','INDIGO_GUIDE_CAMERA_DISCONNECT',
+        'INDIGO_FOCUSER_DISCONNECT','INDIGO_FILTERWHEEL_DISCONNECT',
+        'INDIGO_CAMERA_DISCONNECT','INDIGO_MOUNT_DISCONNECT',
+        'TELE_POWER_OFF','CCD_POWER_OFF',
+    ]);
+});
+
+test('portable macros preserve parameters and skip inactive rows', () => {
+    const rows = [
+        {...row('TIME'),time:'2030-01-01T04:10'},
+        {...row('DELAY'),seconds:'45'},
+        {...row('PARKED'),transition:true},
+        {...row('FLAT'),autolight:true},
+        row('MANUAL'), row('INDIGO_CAMERA_CONNECT'),
+        {...row('ROOF_CLOSE'),enabled:false},
+    ];
+    const macro = scheduler.readMacro(scheduler.writeMacro('Test',rows));
+    assert.deepEqual(compile(macro.name,macro.rows,0),compile('Test',rows,0));
+    assert.equal(macro.rows.length,6);
+});
+
+test('reject unsupported formats, invalid fields and unknown actions atomically', () => {
+    const data = JSON.parse(scheduler.writeMacro('Test',[row('FLAT')]));
+    const read = obj => scheduler.readMacro(JSON.stringify(obj));
+    assert.throws(()=>read({...data,version:2}));
+    for (const action of [{kind:'__proto__'}, {kind:'UNKNOWN'}, {kind:'PARK',autolight:1},
+        {kind:'DELAY',seconds:0}, {kind:'TIME',time:'2026-02-31T12:15'},
+        {kind:'INDIGO_CAMERA_CONNECT',device:'CCD'}, {kind:'MANUAL',seconds:5,transition:true}]) {
+        assert.throws(()=>read({...data,actions:[...data.actions,action]}));
+    }
+});
+
+test('timeline uses only active waits and absolute targets for elapsed time', async () => {
+    const {readFileSync} = await import('node:fs');
+    const {runInNewContext} = await import('node:vm');
+    const source = readFileSync(new URL('../../crac_cloud/static/js/scheduler-gantt.js',import.meta.url),'utf8');
+    const {layout} = runInNewContext(source+'\nschedulerGantt',{schedulerPlan:scheduler});
+    const rows = [row('DELAY'), {...row('DELAY'),enabled:false}, row('PARK'), row('PARKED'),
+        {...row('TIME'),time:'2031-01-02T00:01:00Z'},row('DELAY')];
+    const now = Date.parse('2031-01-01T23:59:00Z');
+    const result = layout(rows,now);
+    assert.equal(result.total,180);
+    assert.deepEqual(Array.from(result.items,i=>i.index),[0,2,3,4,5]);
+    assert.deepEqual(Array.from(result.items,i=>i.end),[60,60,60,120,180]);
+    assert.equal(result.items[2].type,'condition');
+    assert.equal(layout(rows,now+120000).items[3].type,'invalid');
+    assert.equal(layout([{...row('DELAY'),seconds:0}]).items[0].type,'invalid');
+});
+
+test('Ain background batches require a matching wait before power or another script', () => {
+    const source='var sequence = new Sequence();\nsequence.wait(5);\nsequence.start();';
+    const item=scheduler.ainRow('night.js',source,false);
+    const finish=row('AIN_FINISHED');
+    const off=row('CCD_POWER_OFF');
+    for (const invalid of [[item],[finish],[item,off,finish],[item,item,finish]])
+        assert.ok(compile('test',invalid).errors.length);
+    const macro=scheduler.readMacro(scheduler.writeMacro('test',[item,row('DELAY'),finish,off]));
+    const result=compile(macro.name,macro.rows);
+    assert.deepEqual(result.errors,[]);
+    assert.equal(result.plan.steps[0].ain.background,true);
+    assert.equal(result.plan.steps[2].wait.condition,'AIN_FINISHED');
+    assert.throws(()=>scheduler.ainRow('bad.js','alert(1)'));
+});
+
+test('live Gantt follows active steps, frozen pause, actual durations and completion', async () => {
+    const {readFileSync} = await import('node:fs');
+    const {runInNewContext} = await import('node:vm');
+    const source = readFileSync(new URL('../../crac_cloud/static/js/scheduler-gantt.js',import.meta.url),'utf8');
+    const {layout,position} = runInNewContext(source+'\nschedulerGantt',{schedulerPlan:scheduler});
+    const rows = [row('DELAY'), {...row('DELAY'),enabled:false},row('PARK'),
+        {...row('DELAY'),seconds:40}];
+    const model = layout(rows,0);
+    const run = {state:'RUNNING',step_number:1,step_fraction:.5};
+    assert.equal(position(model,true,run),.3);
+    assert.equal(position(model,false,run),1/6);
+    run.state='PAUSED';
+    assert.equal(position(model,true,run),.3);
+    delete run.step_fraction;
+    run.step_number=2;
+    assert.equal(position(model,false,run),.5);
+    assert.equal(position(model,true,run),.6);
+    run.step_number=3;
+    run.step_fraction=.25;
+    assert.equal(position(model,true,run),.7);
+    run.state='COMPLETED';
+    assert.equal(position(model,true,run),1);
+    assert.equal(position(model,false,run),1);
+});
+
+test('Scheduler INDIGO retains a group and its position across JSON export', () => {
+    const tasks=['A','B'].map(n=>({filename:n+'.task',source:'// @task '+n}));
+    const group=scheduler.taskRow(tasks);
+    const rows=[row('PANEL_OFF'),group,row('PARK')];
+    const restored=scheduler.readMacro(scheduler.writeMacro('Test',rows));
+    const result=compile('Test',restored.rows);
+    assert.deepEqual(result.errors,[]);
+    assert.deepEqual(result.plan.steps[1].ain.tasks,tasks);
+    assert.equal(result.plan.steps.length,3);
+    assert.throws(()=>scheduler.taskRow([tasks[0],tasks[0]]));
+    assert.throws(()=>scheduler.taskRow([]));
+});

@@ -2,6 +2,7 @@
 
 import grpc
 from crac_cloud.config import Config
+from crac_cloud.grpc_cloud.scheduler_cloud import SchedulerClient
 
 from crac_cloud.grpc_cloud.button_cloud import ButtonClient
 from crac_cloud.grpc_cloud.curtains_cloud import CurtainsClient
@@ -23,6 +24,7 @@ class GrpcServiceContainer:
         grpc_port = int(config.get("port", "50051"))
 
         # Inizializza tutti i client gRPC
+        self.scheduler_client = SchedulerClient(grpc_host, grpc_port)
         self.button_client = ButtonClient(host=grpc_host, port=grpc_port)
         self.curtains_client = CurtainsClient(host=grpc_host, port=grpc_port)
         self.telescope_client = TelescopeClient(host=grpc_host, port=grpc_port)

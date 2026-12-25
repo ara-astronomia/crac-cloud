@@ -20,6 +20,8 @@
       <div class="obs-header-sub">Control Remote Astronomical Center — Frasso Sabino Observatory</div>
     </div>
     <div class="obs-header-spacer"></div>
+    <a href="/static/scheduler.html#dispositivi" style="color:var(--obs-accent2)">Impostazioni</a>
+    <a href="/static/scheduler.html" style="color:var(--obs-accent2)">Scheduler</a>
     <div class="obs-header-badge" id="obs-clock">--:--:--</div>
     <a class="obs-header-help" href="https://github.com/ara-astronomia/crac-cloud/wiki"
        target="_blank" rel="noopener" title="Guida e documentazione">?</a>
@@ -45,6 +47,14 @@
     </div>
 
     <p></p>
+
+    <section class="obs-quick" aria-label="Comandi rapidi osservatorio">
+        <button type="button" class="status-button" id="quick-open" disabled>Apertura Osservatorio</button>
+        <button type="button" class="status-button" id="quick-close" disabled>Chiusura Osservatorio</button>
+        <span id="quick-state" role="status">Verifica osservatorio…</span>
+        <a href="/static/scheduler.html">Controlla sequenza</a>
+        <span id="quick-error" role="alert"></span>
+    </section>
 
     <div class="main-container">
         <div class="border-with-text-ext" data-text="Controllo 3T - Tetto-telescopio-Tende">
@@ -272,6 +282,7 @@
 </div><!-- /obs-main -->
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="/static/js/scheduler-plan.js?t={{ static_version }}"></script>
 <script type="module" src="/static/js/coordinator.js?t={{ static_version }}"></script>
 
 <script>
