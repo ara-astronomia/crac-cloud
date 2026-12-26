@@ -13,12 +13,24 @@ class SchedulerUnavailable(Exception):
 class SchedulerClient:
     def __init__(self, host, port):
         self.channel = grpc.insecure_channel(f"{host}:{port}")
-
-    def call(self, operation, data):
+        # Import and stub are built once here; the import error is re-raised
+        # in call() so a missing contract never prevents the app from starting
+        # (the container singleton is instantiated at import time).
+        self._import_error = None
         try:
             from crac_protobuf import scheduler_pb2 as pb, scheduler_pb2_grpc
         except ImportError as exc:
-            raise SchedulerUnavailable from exc
+            self._import_error = exc
+            self.pb = None
+            self.stub = None
+        else:
+            self.pb = pb
+            self.stub = scheduler_pb2_grpc.SchedulerStub(self.channel)
+
+    def call(self, operation, data):
+        if self._import_error is not None:
+            raise SchedulerUnavailable from self._import_error
+        pb = self.pb
         if operation in ("GetDevices", "SaveDevices") and not hasattr(pb, "DeviceSelection"):
             raise SchedulerUnavailable
         requests = {"Validate": pb.Plan, "Current": pb.CurrentRequest,
@@ -31,7 +43,6 @@ class SchedulerClient:
             request = ParseDict(data, requests[operation]())
         except (ParseError, TypeError, ValueError) as exc:
             raise ValueError("Invalid scheduler request") from exc
-        stub = scheduler_pb2_grpc.SchedulerStub(self.channel)
         timeout = FAST_READ_TIMEOUT if operation == "Current" else COMMAND_TIMEOUT
-        return MessageToDict(getattr(stub, operation)(request, timeout=timeout),
+        return MessageToDict(getattr(self.stub, operation)(request, timeout=timeout),
                              preserving_proto_field_name=True)
