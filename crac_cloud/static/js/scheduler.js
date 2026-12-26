@@ -362,8 +362,16 @@
         if (offline) return status(null);
         const token = generation;
         if (!busy) {
-            const data = await api('current').catch(() => null);
-            if (token === generation) status(data);
+            try {
+                const data = await api('current');
+                if (token === generation) status(data);
+            } catch (e) {
+                // Keep the last known run: clearing it would disarm
+                // Stop/Pause/Resume while a sequence may still be running.
+                if (token === generation && run)
+                    el('status').textContent = 'Scheduler non raggiungibile · ' + e.message;
+                else if (token === generation) status(null);
+            }
         }
         if (token === generation) pollTimer = setTimeout(poll,run?.state === 'RUNNING' ? 1000 : 4000);
     }
@@ -401,7 +409,8 @@
             }
         } catch (e) {
             approved = '';
-            status(null);
+            // Do not clear run here either: the last known state stays visible
+            // and the Stop/Pause/Resume controls keep their enabled state.
             message(e.message);
         } finally {
             busy = false;

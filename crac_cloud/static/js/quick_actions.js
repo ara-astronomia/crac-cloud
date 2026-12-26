@@ -95,8 +95,11 @@ export function initQuickActions(planTools) {
 
     for (const [key,[id]] of Object.entries(actions)) el(id).onclick = () => launch(key);
     async function poll() {
-        if (!pending) await refresh();
-        setTimeout(poll,3000);
+        try {
+            if (!pending) await refresh();
+        } finally {
+            setTimeout(poll,3000);
+        }
     }
     return poll();
 }
