@@ -202,7 +202,7 @@ test('portable macros preserve parameters and skip inactive rows', () => {
 test('reject unsupported formats, invalid fields and unknown actions atomically', () => {
     const data = JSON.parse(scheduler.writeMacro('Test',[row('telescope:FLAT_POSITION')]));
     const read = obj => scheduler.readMacro(JSON.stringify(obj));
-    assert.throws(()=>read({...data,version:1}));
+    assert.throws(()=>read({...data,version:2}));
     assert.throws(()=>read({...data,version:3}));
     for (const action of [{kind:'__proto__'}, {kind:'UNKNOWN'}, {kind:'telescope:PARK_POSITION',autolight:1},
         {kind:'DELAY',seconds:0}, {kind:'TIME',time:'2026-02-31T12:15'},

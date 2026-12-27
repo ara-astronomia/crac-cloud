@@ -3,7 +3,7 @@
     const {row, commands, conditions, macros, compile, autolightKinds} = schedulerPlan;
     const el = id => document.getElementById(id);
     const offline = location.protocol === 'file:';
-    const key = 'crac.scheduler.drafts.v2';
+    const key = 'crac.scheduler.drafts.v1';
     let rows = [], approved = '', run = null, busy = false, revision = 0;
     const plan = () => {
         const result = compile(el('name').value, rows);

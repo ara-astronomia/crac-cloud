@@ -181,7 +181,7 @@ const schedulerPlan = (() => {
         let data;
         try { data = JSON.parse(text); }
         catch { throw Error('JSON non valido.'); }
-        if (data?.format !== 'crac.macro' || data.version !== 2 ||
+        if (data?.format !== 'crac.macro' || data.version !== 1 ||
             Object.keys(data).length !== 4 || typeof data.name !== 'string' ||
             !data.name.trim() || data.name.length > 80 || /[\x00-\x1f]/.test(data.name) ||
             !Array.isArray(data.actions) || !data.actions.length || data.actions.length > 500)
@@ -231,7 +231,7 @@ const schedulerPlan = (() => {
             if (autolightKinds.includes(kind)) return {kind,autolight:r.autolight};
             return {kind};
         });
-        const text = JSON.stringify({format:'crac.macro',version:2,name:name.trim(),actions},null,2);
+        const text = JSON.stringify({format:'crac.macro',version:1,name:name.trim(),actions},null,2);
         readMacro(text);
         return text;
     }
