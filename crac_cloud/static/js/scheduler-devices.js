@@ -46,6 +46,7 @@
             : data.online ? 'Elenco aggiornato da INDIGO' : 'Agent non disponibili';
         el('configured').revision = data.revision;
         el('configured').names = names;
+        el('configured').mirror = !data.mock_without_mirror;
         el('configured').textContent = (offline ? 'Demo · ' : data.mock_without_mirror ? 'Test senza specchio · ' : 'INDIGO · ') +
             (Object.values(names).join(' · ') || 'Nessun dispositivo configurato');
         el('configured').onchange();

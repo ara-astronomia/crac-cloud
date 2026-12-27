@@ -78,6 +78,36 @@ test('dashboard runs one configured preset per click and follows the server', as
     assert.ok(open.disabled && close.disabled);
 });
 
+test('closing preset includes the mirror when the catalog has one', async t => {
+    const open = {dataset:{}}, close = {dataset:{}};
+    const nodes = {'quick-open':open, 'quick-close':close, 'quick-state':{}, 'quick-error':{}};
+    globalThis.document = {getElementById:id=>nodes[id]};
+    t.after(()=>delete globalThis.document);
+    t.mock.method(globalThis,'setTimeout',()=>{});
+    let current = {available_action:'QUICK_CLOSE'};
+    const starts = [];
+    t.mock.method(globalThis,'fetch',async (path,options)=>{
+        const catalog = {mock_without_mirror:false, revision:'rev',
+            slots:[{key:'mount',selected:'Mount',choices:['Mount']}]};
+        if (path === '/scheduler/start') {
+            starts.push(JSON.parse(options.body));
+            current = {state:'RUNNING',name:starts.at(-1).plan.name};
+        }
+        return {ok:true,json:async()=>path === '/scheduler/devices' ? catalog : current};
+    });
+    await initQuickActions(scheduler, schedulerApi);
+    assert.ok(!close.disabled);
+    await close.onclick();
+    assert.equal(starts.length,1);
+    const steps = starts[0].plan.steps;
+    const mirrorClose = steps.findIndex(s=>s.command?.cover_mirror?.action === 'CLOSE_COVER_MIRROR');
+    const roofClosed = steps.findIndex(s=>s.wait?.condition === 'ROOF_CLOSED');
+    const disconnect = steps.findIndex(s=>s.command?.telescope?.action === 'TELESCOPE_DISCONNECT');
+    assert.ok(mirrorClose > roofClosed);
+    assert.equal(steps[mirrorClose+1].wait?.condition,'MIRROR_CLOSED');
+    assert.ok(mirrorClose < disconnect);
+});
+
 test('http errors surface the server detail and keep the buttons disabled', async t => {
     const open = {dataset:{}}, close = {dataset:{}};
     const nodes = {'quick-open':open, 'quick-close':close, 'quick-state':{}, 'quick-error':{}};
