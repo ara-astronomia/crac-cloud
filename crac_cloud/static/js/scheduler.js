@@ -1,13 +1,13 @@
 'use strict';
 (() => {
-    const {row, commands, conditions, macros, compile} = schedulerPlan;
+    const {row, commands, conditions, macros, compile, autolightKinds} = schedulerPlan;
     const el = id => document.getElementById(id);
     const offline = location.protocol === 'file:';
-    const key = 'crac.scheduler.drafts.v1';
+    const key = 'crac.scheduler.drafts.v2';
     let rows = [], approved = '', run = null, busy = false, revision = 0;
     const plan = () => {
         const result = compile(el('name').value, rows);
-        if (result.plan.steps.some(s => s.ain || s.command?.action.startsWith('INDIGO_'))) {
+        if (result.plan.steps.some(s => s.ain || s.command?.indigo_agent)) {
             if (el('configured').revision) result.plan.device_revision = el('configured').revision;
             else if (!offline) result.errors.push('Aggiorna i dispositivi in Impostazioni.');
         }
@@ -175,7 +175,7 @@
                 field('Timeout (s)','number','seconds');
                 if (!['MANUAL','AIN_FINISHED'].includes(r.kind)) field('Nuova transizione','checkbox','transition');
             }
-            if (['PARK','FLAT'].includes(r.kind)) field('AutoLight','checkbox','autolight');
+            if (autolightKinds.includes(r.kind)) field('AutoLight','checkbox','autolight');
             const tools = document.createElement('div');
             tools.className = 'tools';
             for (const [caption,offset,title] of [['↑',-1,'Sposta su'],['↓',1,'Sposta giù'],['×',0,'Rimuovi']]) {

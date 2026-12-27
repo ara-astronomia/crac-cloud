@@ -1,23 +1,59 @@
 'use strict';
 const schedulerPlan = (() => {
-    const commands = {
-        TELE_POWER_ON:'Alimentatore telescopio ON', TELE_POWER_OFF:'Alimentatore telescopio OFF',
-        CCD_POWER_ON:'Alimentatore CCD ON', CCD_POWER_OFF:'Alimentatore CCD OFF',
-        CONNECT:'Connetti telescopio CRaC', DISCONNECT:'Disconnetti telescopio CRaC',
-        PARK:'Park da CRaC se necessario', FLAT:'Porta in Flat', PANEL_ON:'Pannello Flat ON', PANEL_OFF:'Pannello Flat OFF',
-        MIRROR_OPEN:'Apri specchio', MIRROR_CLOSE:'Chiudi specchio', ROOF_OPEN:'Apri tetto',
-        ROOF_CLOSE:'Chiudi tetto', CURTAINS_ENABLE:'Attiva tende', CURTAINS_DISABLE:'Disattiva tende',
+    // Single source of truth: one entry per target of the DeviceCommand
+    // oneof, reusing the action enums of the device request messages.
+    const targets = {
+        telescope: {
+            TELESCOPE_CONNECT:'Connetti telescopio CRaC',
+            TELESCOPE_DISCONNECT:'Disconnetti telescopio CRaC',
+            PARK_POSITION:'Park da CRaC se necessario', FLAT_POSITION:'Porta in Flat',
+        },
+        roof: {OPEN:'Apri tetto', CLOSE:'Chiudi tetto'},
+        curtains: {ENABLE:'Attiva tende', DISABLE:'Disattiva tende'},
+        cover_mirror: {OPEN_COVER_MIRROR:'Apri specchio', CLOSE_COVER_MIRROR:'Chiudi specchio'},
+    };
+    const buttons = {
+        TELE_SWITCH:'Alimentatore telescopio', CCD_SWITCH:'Alimentatore CCD',
+        FLAT_LIGHT:'Pannello Flat',
     };
     const roles = {
         mount:'Montatura', camera:'Camera di ripresa', filterwheel:'Ruota portafiltri',
         focuser:'Fuocheggiatore', guide_camera:'Camera guida', guider:'Uscita di guida',
     };
-    function deviceAction(key, connect) {
-        return 'INDIGO_' + key.toUpperCase() + (connect ? '_CONNECT' : '_DISCONNECT');
+    const roleDevices = {
+        mount:'MOUNT', camera:'CAMERA', filterwheel:'FILTERWHEEL',
+        focuser:'FOCUSER', guide_camera:'GUIDE_CAMERA', guider:'GUIDER',
+    };
+    const commands = {}, wires = {};
+    for (const [target, actions] of Object.entries(targets)) {
+        for (const [action, label] of Object.entries(actions)) {
+            const kind = target + ':' + action;
+            commands[kind] = label;
+            wires[kind] = {[target]:{action}};
+        }
     }
-    for (const [key,label] of Object.entries(roles)) {
-        commands[deviceAction(key,true)] = 'INDIGO · Connetti · ' + label;
-        commands[deviceAction(key,false)] = 'INDIGO · Disconnetti · ' + label;
+    for (const [type, label] of Object.entries(buttons)) {
+        for (const [action, suffix] of [['TURN_ON','ON'],['TURN_OFF','OFF']]) {
+            const kind = 'button:' + type + ':' + action;
+            commands[kind] = label + ' ' + suffix;
+            wires[kind] = {button:{type, action}};
+        }
+    }
+    function deviceAction(key, connect) {
+        return 'indigo_agent:' + roleDevices[key] + (connect ? ':connect' : ':disconnect');
+    }
+    for (const [key, label] of Object.entries(roles)) {
+        for (const connect of [true, false]) {
+            const kind = deviceAction(key, connect);
+            commands[kind] = 'INDIGO · ' + (connect ? 'Connetti' : 'Disconnetti') + ' · ' + label;
+            wires[kind] = {indigo_agent:{device:roleDevices[key], connect}};
+        }
+    }
+    const autolightKinds = ['telescope:PARK_POSITION','telescope:FLAT_POSITION'];
+    function commandWire(kind, r) {
+        const wire = structuredClone(wires[kind]);
+        if (autolightKinds.includes(kind)) wire.telescope.autolight = !!r.autolight;
+        return wire;
     }
     const conditions = {
         INDIGO_AVAILABLE:'Disponibilità su INDIGO', CONNECTED:'Connessione CRaC',
@@ -28,11 +64,11 @@ const schedulerPlan = (() => {
         CURTAINS_DOWN:'Tende abbassate', MANUAL:'Conferma manuale', AIN_FINISHED:'Completamento sequenza INDIGO',
     };
     const macros = {
-        openPlan:['TELE_POWER_ON','CCD_POWER_ON',
-                  'INDIGO_AVAILABLE','CONNECT','CONNECTED','ROOF_OPEN','ROOF_OPENED','CURTAINS_ENABLE'],
-        closePlan:['PARK','PARKED','CURTAINS_DISABLE','CURTAINS_DOWN','SAFE_POSITION',
-                   'ROOF_CLOSE','ROOF_CLOSED','DISCONNECT',
-                   'TELE_POWER_OFF','CCD_POWER_OFF'],
+        openPlan:['button:TELE_SWITCH:TURN_ON','button:CCD_SWITCH:TURN_ON',
+                  'INDIGO_AVAILABLE','telescope:TELESCOPE_CONNECT','CONNECTED','roof:OPEN','ROOF_OPENED','curtains:ENABLE'],
+        closePlan:['telescope:PARK_POSITION','PARKED','curtains:DISABLE','CURTAINS_DOWN','SAFE_POSITION',
+                   'roof:CLOSE','ROOF_CLOSED','telescope:TELESCOPE_DISCONNECT',
+                   'button:TELE_SWITCH:TURN_OFF','button:CCD_SWITCH:TURN_OFF'],
     };
     function preset(id, selected = []) {
         const kinds = [...macros[id]];
@@ -41,19 +77,19 @@ const schedulerPlan = (() => {
             kinds.splice(kinds.indexOf('INDIGO_AVAILABLE'),0,...keys.map(k => deviceAction(k,true)));
         }
         if (id === 'closePlan') {
-            kinds.splice(kinds.indexOf('TELE_POWER_OFF'),0,
+            kinds.splice(kinds.indexOf('button:TELE_SWITCH:TURN_OFF'),0,
                          ...keys.reverse().map(k => deviceAction(k,false)));
         }
         return kinds;
     }
     const hints = {
-        TELE_POWER_ON:'Connetti i dispositivi INDIGO dopo l’accensione degli alimentatori.',
+        'button:TELE_SWITCH:TURN_ON':'Connetti i dispositivi INDIGO dopo l’accensione degli alimentatori.',
         TIME:'Controlla data, fuso e orario anche nello Scheduler INDIGO.',
-        FLAT:'Verifica che INDIGO abbia terminato le riprese LIGHT prima del Flat.',
-        PANEL_ON:'Lascia tempo a CRaC per accendere il pannello prima delle riprese Flat.',
+        'telescope:FLAT_POSITION':'Verifica che INDIGO abbia terminato le riprese LIGHT prima del Flat.',
+        'button:FLAT_LIGHT:TURN_ON':'Lascia tempo a CRaC per accendere il pannello prima delle riprese Flat.',
         PARKED:'Se INDIGO esegue il PARK a fine riprese, attendi il suo completamento prima di avviare la chiusura.',
         INDIGO_DISCONNECTED:'Mantieni INDIGO connesso fino alla conferma di chiusura del tetto.',
-        ROOF_CLOSE:'Verifica gli ingombri anche durante tracking e PARK a tetto chiuso.',
+        'roof:CLOSE':'Verifica gli ingombri anche durante tracking e PARK a tetto chiuso.',
     };
     function row(kind) {
         return {kind, enabled:true, seconds:kind === 'DELAY' ? 60 : 900,
@@ -113,9 +149,7 @@ const schedulerPlan = (() => {
             }
             if (Object.hasOwn(hints,k)) warnings.add(hints[k]);
             if (Object.hasOwn(commands,k)) {
-                const command = {action:k};
-                if (['PARK','FLAT'].includes(k)) command.autolight = !!r.autolight;
-                steps.push({command});
+                steps.push({command:commandWire(k,r)});
                 return;
             }
             const wait = {};
@@ -147,7 +181,7 @@ const schedulerPlan = (() => {
         let data;
         try { data = JSON.parse(text); }
         catch { throw Error('JSON non valido.'); }
-        if (data?.format !== 'crac.macro' || data.version !== 1 ||
+        if (data?.format !== 'crac.macro' || data.version !== 2 ||
             Object.keys(data).length !== 4 || typeof data.name !== 'string' ||
             !data.name.trim() || data.name.length > 80 || /[\x00-\x1f]/.test(data.name) ||
             !Array.isArray(data.actions) || !data.actions.length || data.actions.length > 500)
@@ -175,7 +209,7 @@ const schedulerPlan = (() => {
                 fields.push('seconds');
                 if (!Number.isInteger(a.seconds) || a.seconds < 1 || a.seconds > 4294967295) invalid();
                 if (!['DELAY','MANUAL','AIN_FINISHED'].includes(k)) fields.push('transition');
-            } else if (['PARK','FLAT'].includes(k)) fields.push('autolight');
+            } else if (autolightKinds.includes(k)) fields.push('autolight');
             else if (!Object.hasOwn(commands,k)) invalid();
             if (Object.keys(a).length !== fields.length) invalid();
             for (const field of fields) {
@@ -194,13 +228,14 @@ const schedulerPlan = (() => {
             if (kind === 'TIME') return {kind,time:r.time};
             if (['DELAY','MANUAL','AIN_FINISHED'].includes(kind)) return {kind,seconds:Number(r.seconds)};
             if (Object.hasOwn(conditions,kind)) return {kind,seconds:Number(r.seconds),transition:r.transition};
-            if (['PARK','FLAT'].includes(kind)) return {kind,autolight:r.autolight};
+            if (autolightKinds.includes(kind)) return {kind,autolight:r.autolight};
             return {kind};
         });
-        const text = JSON.stringify({format:'crac.macro',version:1,name:name.trim(),actions},null,2);
+        const text = JSON.stringify({format:'crac.macro',version:2,name:name.trim(),actions},null,2);
         readMacro(text);
         return text;
     }
-    return {taskRow, ainRow, commands, conditions, macros, roles, deviceAction, preset, row, compile, readMacro, writeMacro};
+    return {taskRow, ainRow, commands, conditions, macros, roles, deviceAction, preset, row,
+            compile, readMacro, writeMacro, autolightKinds};
 })();
 if (typeof module !== 'undefined') module.exports = schedulerPlan;

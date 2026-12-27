@@ -5,15 +5,15 @@ import scheduler from '../../crac_cloud/static/js/scheduler-plan.js';
 const {compile, row, macros} = scheduler;
 
 test('active steps keep their order and autolight is specific to park/flat', () => {
-    const rows = ['TIME','FLAT','FLAT_POSITION','PANEL_ON'].map(row);
+    const rows = ['TIME','telescope:FLAT_POSITION','FLAT_POSITION','button:FLAT_LIGHT:TURN_ON'].map(row);
     rows[0].enabled = false;
     rows[1].autolight = true;
     const result = compile(' Flat ',rows);
     assert.deepEqual(result.errors,[]);
     assert.deepEqual(result.plan,{name:'Flat',steps:[
-        {command:{action:'FLAT',autolight:true}},
+        {command:{telescope:{action:'FLAT_POSITION',autolight:true}}},
         {wait:{condition:'FLAT_POSITION',timeout_seconds:900,require_transition:false}},
-        {command:{action:'PANEL_ON'}},
+        {command:{button:{type:'FLAT_LIGHT',action:'TURN_ON'}}},
     ]});
 });
 
@@ -46,8 +46,8 @@ test('all presets compile and shutdown waits for roof before power off', () => {
         assert.deepEqual(compile('Session',preset.map(row)).errors,[]);
     }
     const closing = macros.closePlan;
-    assert.ok(closing.indexOf('ROOF_CLOSED') > closing.indexOf('ROOF_CLOSE'));
-    assert.ok(closing.indexOf('TELE_POWER_OFF') > closing.indexOf('ROOF_CLOSED'));
+    assert.ok(closing.indexOf('ROOF_CLOSED') > closing.indexOf('roof:CLOSE'));
+    assert.ok(closing.indexOf('button:TELE_SWITCH:TURN_OFF') > closing.indexOf('ROOF_CLOSED'));
     assert.deepEqual(Object.keys(macros), ['openPlan','closePlan']);
 });
 
@@ -152,15 +152,15 @@ test('INDIGO presets place configured roles between power and CRaC polling', () 
     const opening = scheduler.preset('openPlan',keys);
     const closing = scheduler.preset('closePlan',keys);
     assert.deepEqual(opening, [
-        'TELE_POWER_ON','CCD_POWER_ON',
-        'INDIGO_MOUNT_CONNECT','INDIGO_CAMERA_CONNECT','INDIGO_FILTERWHEEL_CONNECT',
-        'INDIGO_FOCUSER_CONNECT','INDIGO_AVAILABLE','CONNECT','CONNECTED',
-        'ROOF_OPEN','ROOF_OPENED','CURTAINS_ENABLE',
+        'button:TELE_SWITCH:TURN_ON','button:CCD_SWITCH:TURN_ON',
+        'indigo_agent:MOUNT:connect','indigo_agent:CAMERA:connect','indigo_agent:FILTERWHEEL:connect',
+        'indigo_agent:FOCUSER:connect','INDIGO_AVAILABLE','telescope:TELESCOPE_CONNECT','CONNECTED',
+        'roof:OPEN','ROOF_OPENED','curtains:ENABLE',
     ]);
-    assert.ok(opening.indexOf('CONNECT') > opening.indexOf('INDIGO_MOUNT_CONNECT'));
-    assert.ok(closing.indexOf('INDIGO_MOUNT_DISCONNECT') > closing.indexOf('ROOF_CLOSED'));
-    assert.ok(closing.indexOf('INDIGO_MOUNT_DISCONNECT') > closing.indexOf('DISCONNECT'));
-    assert.ok(!opening.includes('INDIGO_GUIDER_CONNECT'));
+    assert.ok(opening.indexOf('telescope:TELESCOPE_CONNECT') > opening.indexOf('indigo_agent:MOUNT:connect'));
+    assert.ok(closing.indexOf('indigo_agent:MOUNT:disconnect') > closing.indexOf('ROOF_CLOSED'));
+    assert.ok(closing.indexOf('indigo_agent:MOUNT:disconnect') > closing.indexOf('telescope:TELESCOPE_DISCONNECT'));
+    assert.ok(!opening.includes('indigo_agent:GUIDER:connect'));
     assert.deepEqual(scheduler.preset('openPlan'), macros.openPlan);
 
 });
@@ -170,18 +170,18 @@ test('each INDIGO role has independent connect and disconnect actions', () => {
         [true,false].map(flag=>row(scheduler.deviceAction(key,flag))));
     const result = compile('INDIGO',rows);
     assert.deepEqual(result.errors,[]);
-    assert.equal(new Set(result.plan.steps.map(s=>s.command.action)).size,12);
+    assert.equal(new Set(result.plan.steps.map(s=>s.command.indigo_agent.device+':'+s.command.indigo_agent.connect)).size,12);
 });
 
 test('shutdown confirms roof before disconnect and releases all configured roles after polling', () => {
     const keys = ['mount','camera','filterwheel','focuser','guide_camera','guider'];
     assert.deepEqual(scheduler.preset('closePlan',keys), [
-        'PARK','PARKED','CURTAINS_DISABLE','CURTAINS_DOWN','SAFE_POSITION',
-        'ROOF_CLOSE','ROOF_CLOSED','DISCONNECT',
-        'INDIGO_GUIDER_DISCONNECT','INDIGO_GUIDE_CAMERA_DISCONNECT',
-        'INDIGO_FOCUSER_DISCONNECT','INDIGO_FILTERWHEEL_DISCONNECT',
-        'INDIGO_CAMERA_DISCONNECT','INDIGO_MOUNT_DISCONNECT',
-        'TELE_POWER_OFF','CCD_POWER_OFF',
+        'telescope:PARK_POSITION','PARKED','curtains:DISABLE','CURTAINS_DOWN','SAFE_POSITION',
+        'roof:CLOSE','ROOF_CLOSED','telescope:TELESCOPE_DISCONNECT',
+        'indigo_agent:GUIDER:disconnect','indigo_agent:GUIDE_CAMERA:disconnect',
+        'indigo_agent:FOCUSER:disconnect','indigo_agent:FILTERWHEEL:disconnect',
+        'indigo_agent:CAMERA:disconnect','indigo_agent:MOUNT:disconnect',
+        'button:TELE_SWITCH:TURN_OFF','button:CCD_SWITCH:TURN_OFF',
     ]);
 });
 
@@ -190,9 +190,9 @@ test('portable macros preserve parameters and skip inactive rows', () => {
         {...row('TIME'),time:'2030-01-01T04:10'},
         {...row('DELAY'),seconds:'45'},
         {...row('PARKED'),transition:true},
-        {...row('FLAT'),autolight:true},
-        row('MANUAL'), row('INDIGO_CAMERA_CONNECT'),
-        {...row('ROOF_CLOSE'),enabled:false},
+        {...row('telescope:FLAT_POSITION'),autolight:true},
+        row('MANUAL'), row(scheduler.deviceAction('camera',true)),
+        {...row('roof:CLOSE'),enabled:false},
     ];
     const macro = scheduler.readMacro(scheduler.writeMacro('Test',rows));
     assert.deepEqual(compile(macro.name,macro.rows,0),compile('Test',rows,0));
@@ -200,12 +200,13 @@ test('portable macros preserve parameters and skip inactive rows', () => {
 });
 
 test('reject unsupported formats, invalid fields and unknown actions atomically', () => {
-    const data = JSON.parse(scheduler.writeMacro('Test',[row('FLAT')]));
+    const data = JSON.parse(scheduler.writeMacro('Test',[row('telescope:FLAT_POSITION')]));
     const read = obj => scheduler.readMacro(JSON.stringify(obj));
-    assert.throws(()=>read({...data,version:2}));
-    for (const action of [{kind:'__proto__'}, {kind:'UNKNOWN'}, {kind:'PARK',autolight:1},
+    assert.throws(()=>read({...data,version:1}));
+    assert.throws(()=>read({...data,version:3}));
+    for (const action of [{kind:'__proto__'}, {kind:'UNKNOWN'}, {kind:'telescope:PARK_POSITION',autolight:1},
         {kind:'DELAY',seconds:0}, {kind:'TIME',time:'2026-02-31T12:15'},
-        {kind:'INDIGO_CAMERA_CONNECT',device:'CCD'}, {kind:'MANUAL',seconds:5,transition:true}]) {
+        {kind:'indigo_agent:CAMERA:connect',device:'CCD'}, {kind:'MANUAL',seconds:5,transition:true}]) {
         assert.throws(()=>read({...data,actions:[...data.actions,action]}));
     }
 });
@@ -215,7 +216,7 @@ test('timeline uses only active waits and absolute targets for elapsed time', as
     const {runInNewContext} = await import('node:vm');
     const source = readFileSync(new URL('../../crac_cloud/static/js/scheduler-gantt.js',import.meta.url),'utf8');
     const {layout} = runInNewContext(source+'\nschedulerGantt',{schedulerPlan:scheduler});
-    const rows = [row('DELAY'), {...row('DELAY'),enabled:false}, row('PARK'), row('PARKED'),
+    const rows = [row('DELAY'), {...row('DELAY'),enabled:false}, row('telescope:PARK_POSITION'), row('PARKED'),
         {...row('TIME'),time:'2031-01-02T00:01:00Z'},row('DELAY')];
     const now = Date.parse('2031-01-01T23:59:00Z');
     const result = layout(rows,now);
@@ -231,7 +232,7 @@ test('Ain background batches require a matching wait before power or another scr
     const source='var sequence = new Sequence();\nsequence.wait(5);\nsequence.start();';
     const item=scheduler.ainRow('night.js',source,false);
     const finish=row('AIN_FINISHED');
-    const off=row('CCD_POWER_OFF');
+    const off=row('button:CCD_SWITCH:TURN_OFF');
     for (const invalid of [[item],[finish],[item,off,finish],[item,item,finish]])
         assert.ok(compile('test',invalid).errors.length);
     const macro=scheduler.readMacro(scheduler.writeMacro('test',[item,row('DELAY'),finish,off]));
@@ -247,7 +248,7 @@ test('live Gantt follows active steps, frozen pause, actual durations and comple
     const {runInNewContext} = await import('node:vm');
     const source = readFileSync(new URL('../../crac_cloud/static/js/scheduler-gantt.js',import.meta.url),'utf8');
     const {layout,position} = runInNewContext(source+'\nschedulerGantt',{schedulerPlan:scheduler});
-    const rows = [row('DELAY'), {...row('DELAY'),enabled:false},row('PARK'),
+    const rows = [row('DELAY'), {...row('DELAY'),enabled:false},row('telescope:PARK_POSITION'),
         {...row('DELAY'),seconds:40}];
     const model = layout(rows,0);
     const run = {state:'RUNNING',step_number:1,step_fraction:.5};
@@ -270,7 +271,7 @@ test('live Gantt follows active steps, frozen pause, actual durations and comple
 test('Scheduler INDIGO retains a group and its position across JSON export', () => {
     const tasks=['A','B'].map(n=>({filename:n+'.task',source:'// @task '+n}));
     const group=scheduler.taskRow(tasks);
-    const rows=[row('PANEL_OFF'),group,row('PARK')];
+    const rows=[row('button:FLAT_LIGHT:TURN_OFF'),group,row('telescope:PARK_POSITION')];
     const restored=scheduler.readMacro(scheduler.writeMacro('Test',rows));
     const result=compile('Test',restored.rows);
     assert.deepEqual(result.errors,[]);

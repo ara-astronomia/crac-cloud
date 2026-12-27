@@ -35,7 +35,7 @@ test('dashboard runs one configured preset per click and follows the server', as
     assert.equal(starts.length,1);
     assert.equal(starts[0].quick_action,'QUICK_OPEN');
     assert.equal(starts[0].plan.device_revision,'rev');
-    assert.ok(starts[0].plan.steps.some(s=>s.command?.action==='INDIGO_CAMERA_CONNECT'));
+    assert.ok(starts[0].plan.steps.some(s=>s.command?.indigo_agent?.device==='CAMERA' && s.command.indigo_agent.connect));
     assert.ok(open.disabled && close.disabled);
     assert.equal(open.textContent,'Osservatorio in apertura');
     assert.equal(open.dataset.phase,'moving');
@@ -60,8 +60,8 @@ test('dashboard runs one configured preset per click and follows the server', as
     await next();
     assert.equal(close.dataset.phase,'idle');
     assert.equal(starts[1].quick_action,'QUICK_CLOSE');
-    assert.equal(starts[1].plan.steps.at(-1).command.action,'CCD_POWER_OFF');
-    for (const {plan} of starts) assert.doesNotMatch(JSON.stringify(plan), /MIRROR_/);
+    assert.deepEqual(starts[1].plan.steps.at(-1).command,{button:{type:'CCD_SWITCH',action:'TURN_OFF'}});
+    for (const {plan} of starts) assert.ok(!plan.steps.some(s=>s.command?.cover_mirror));
     current = null;
     await next();
     assert.ok(open.disabled && close.disabled);
