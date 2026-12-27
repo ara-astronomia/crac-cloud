@@ -5,6 +5,19 @@ from google.protobuf.json_format import MessageToDict, ParseDict, ParseError
 
 from .rpc import COMMAND_TIMEOUT, FAST_READ_TIMEOUT
 
+try:
+    from google.protobuf.runtime_version import VersionError
+except ImportError:
+    VersionError = None
+
+
+def _is_contract_import_error(exc):
+    """Version-skew errors from the generated code (grpcio RuntimeError,
+    protobuf VersionError) degrade like a missing contract, not a crash."""
+    if isinstance(exc, (ImportError, RuntimeError)):
+        return True
+    return VersionError is not None and isinstance(exc, VersionError)
+
 
 class SchedulerUnavailable(Exception):
     pass
@@ -19,7 +32,9 @@ class SchedulerClient:
         self._import_error = None
         try:
             from crac_protobuf import scheduler_pb2 as pb, scheduler_pb2_grpc
-        except ImportError as exc:
+        except Exception as exc:
+            if not _is_contract_import_error(exc):
+                raise
             self._import_error = exc
             self.pb = None
             self.stub = None

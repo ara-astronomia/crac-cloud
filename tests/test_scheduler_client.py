@@ -82,9 +82,39 @@ class TestUnavailableContract:
         with pytest.raises(SchedulerUnavailable):
             client.call("Current", {})
 
+    def test_version_error_is_reraised_as_unavailable(self):
+        from google.protobuf.runtime_version import VersionError
+        client = make_client()
+        client._import_error = VersionError("gencode 6.31.1, runtime older")
+        with pytest.raises(SchedulerUnavailable):
+            client.call("Current", {})
+
     def test_response_is_a_dict_with_proto_field_names(self):
         client = make_client()
         client.stub.Current.return_value = pb.Run(run_id="abc", step_number=3)
         result = client.call("Current", {})
         assert result["run_id"] == "abc"
         assert result["step_number"] == 3
+
+
+class TestContractImportErrorClassification:
+    """Version-skew errors must degrade to SchedulerUnavailable, not crash
+    the app at import time."""
+
+    def test_import_error_is_recognized(self):
+        from crac_cloud.grpc_cloud.scheduler_cloud import _is_contract_import_error
+        assert _is_contract_import_error(ImportError("missing"))
+
+    def test_grpcio_runtime_error_is_recognized(self):
+        from crac_cloud.grpc_cloud.scheduler_cloud import _is_contract_import_error
+        assert _is_contract_import_error(RuntimeError("grpcio>=1.80.0 required"))
+
+    def test_protobuf_version_error_is_recognized(self):
+        from google.protobuf.runtime_version import VersionError
+        from crac_cloud.grpc_cloud.scheduler_cloud import _is_contract_import_error
+        assert _is_contract_import_error(VersionError("runtime too old"))
+
+    def test_unrelated_errors_are_not_recognized(self):
+        from crac_cloud.grpc_cloud.scheduler_cloud import _is_contract_import_error
+        assert not _is_contract_import_error(ValueError("boom"))
+        assert not _is_contract_import_error(KeyError("boom"))
