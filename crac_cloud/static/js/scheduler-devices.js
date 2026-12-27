@@ -58,13 +58,7 @@
             const saved = JSON.parse(localStorage.getItem(demoKey) || '{}');
             return {...sample,slots:sample.slots.map(s=>({...s,selected:saved[s.key] ?? s.selected}))};
         }
-        const response = await fetch('/scheduler/devices', {
-            method:selection ? 'POST' : 'GET', signal:AbortSignal.timeout(9000),
-            headers:{'Content-Type':'application/json'}, body:JSON.stringify(selection),
-        });
-        const data = await response.json();
-        if (!response.ok) throw Error(data.detail || 'Server non disponibile');
-        return data;
+        return schedulerApi.call('devices', selection);
     }
 
     async function update(save=false) {

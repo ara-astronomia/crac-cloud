@@ -5,22 +5,8 @@ const actions = {
     QUICK_CLOSE: ['quick-close', 'closePlan', 'Chiusura Osservatorio', 'Osservatorio in chiusura', 'Osservatorio Chiuso'],
 };
 
-async function request(path, body) {
-    const response = await fetch('/scheduler/' + path, {
-        method: body ? 'POST' : 'GET', cache: 'no-store',
-        headers: {'Content-Type':'application/json'}, signal: AbortSignal.timeout(9000),
-        body: JSON.stringify(body),
-    });
-    const data = await response.json();
-    if (!response.ok) {
-            const error = Error(data.detail || 'Scheduler non disponibile');
-            error.status = response.status;
-            throw error;
-        }
-    return data;
-}
-
-export function initQuickActions(planTools) {
+export function initQuickActions(planTools, api = globalThis.schedulerApi) {
+    const request = api.call;
     const el = id => document.getElementById(id);
     const error = el('quick-error');
     let pending = false;

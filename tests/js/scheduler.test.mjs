@@ -77,6 +77,7 @@ test('offline editor adds a macro and reloads a draft without enabling start', a
         document:{getElementById:id=>nodes[id],createElement:()=>new Element()},
     };
     context.schedulerGantt = runInNewContext(readFileSync(new URL('js/scheduler-gantt.js',root),'utf8')+'\nschedulerGantt',context);
+    context.schedulerApi = runInNewContext(readFileSync(new URL('js/scheduler-api.js',root),'utf8')+'\nschedulerApi',context);
     runInNewContext(readFileSync(new URL('js/scheduler.js',root),'utf8'),context);
     nodes.configured.names = {mount:'Mount Simulator'};
     nodes.openPlan.onclick();
@@ -314,6 +315,7 @@ test('online poll keeps the last known run when the read fails', async () => {
         document:{getElementById:id=>nodes[id],createElement:()=>new Element()},
     };
     context.schedulerGantt = runInNewContext(readFileSync(new URL('js/scheduler-gantt.js',root),'utf8')+'\nschedulerGantt',context);
+    context.schedulerApi = runInNewContext(readFileSync(new URL('js/scheduler-api.js',root),'utf8')+'\nschedulerApi',context);
     runInNewContext(readFileSync(new URL('js/scheduler.js',root),'utf8'),context);
     for (let i=0;i<20 && !nodes.status.textContent.includes('Night');i++)
         await new Promise(r=>setImmediate(r));

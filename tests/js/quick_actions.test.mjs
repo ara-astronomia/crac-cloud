@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initQuickActions} from '../../crac_cloud/static/js/quick_actions.js';
 import scheduler from '../../crac_cloud/static/js/scheduler-plan.js';
+import schedulerApi from '../../crac_cloud/static/js/scheduler-api.js';
 
 test('dashboard runs one configured preset per click and follows the server', async t => {
     const open = {dataset:{}}, close = {dataset:{}};
@@ -22,7 +23,7 @@ test('dashboard runs one configured preset per click and follows the server', as
         }
         return {ok:true,json:async()=>path === '/scheduler/devices' ? catalog : current};
     });
-    await initQuickActions(scheduler);
+    await initQuickActions(scheduler, schedulerApi);
     assert.ok(!open.disabled && close.disabled);
     assert.equal(open.textContent,'Apertura Osservatorio');
     assert.equal(close.textContent,'Chiusura Osservatorio');
@@ -85,7 +86,7 @@ test('http errors surface the server detail and keep the buttons disabled', asyn
     t.mock.method(globalThis,'setTimeout',()=>{});
     t.mock.method(globalThis,'fetch',async ()=>(
         {ok:false, status:504, json:async()=>({detail:'Risposta dello Scheduler in ritardo'})}));
-    await initQuickActions(scheduler);
+    await initQuickActions(scheduler, schedulerApi);
     assert.match(nodes['quick-state'].textContent,/Risposta dello Scheduler in ritardo/);
     assert.ok(open.disabled && close.disabled);
 });
@@ -105,7 +106,7 @@ test('a rejected start shows the error and re-enables the controls on the next r
         if (path === '/scheduler/devices') return {ok:true,json:async()=>catalog};
         return {ok:true,json:async()=>({available_action:'QUICK_OPEN'})};
     });
-    await initQuickActions(scheduler);
+    await initQuickActions(scheduler, schedulerApi);
     await open.onclick();
     assert.match(nodes['quick-error'].textContent,/Sequenza già attiva/);
     failStart = false;

@@ -1,6 +1,7 @@
 'use strict';
 (() => {
     const {row, commands, conditions, macros, compile, autolightKinds} = schedulerPlan;
+    const api = schedulerApi.call;
     const el = id => document.getElementById(id);
     const offline = location.protocol === 'file:';
     const key = 'crac.scheduler.drafts.v1';
@@ -332,15 +333,6 @@
         }
     }
     for (const id of ['save','load']) el(id).onclick = () => drafts(id);
-    async function api(path, body) {
-        const res = await fetch('/scheduler/' + path, {
-            method:body ? 'POST' : 'GET', signal:AbortSignal.timeout(9000),
-            headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
-        });
-        const data = await res.json();
-        if (!res.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Richiesta rifiutata');
-        return data;
-    }
     function status(data) {
         run = data;
         if (tracked && data && data.run_id !== tracked.run.run_id) {
