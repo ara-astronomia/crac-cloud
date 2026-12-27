@@ -69,8 +69,14 @@ class TestErrorMapping:
             scheduler_router.current(container_with(error=SchedulerUnavailable()))
         assert exc.value.status_code == 503
 
+    def test_invalid_plan_is_422(self):
+        with pytest.raises(HTTPException) as exc:
+            scheduler_router.start({}, container_with(
+                error=rpc_error(grpc.StatusCode.INVALID_ARGUMENT)))
+        assert exc.value.status_code == 422
+        assert exc.value.detail == "details"
+
     @pytest.mark.parametrize("code", [
-        grpc.StatusCode.INVALID_ARGUMENT,
         grpc.StatusCode.FAILED_PRECONDITION,
         grpc.StatusCode.ALREADY_EXISTS,
     ])
