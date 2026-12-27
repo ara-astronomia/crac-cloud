@@ -398,3 +398,28 @@ body.data-stale .status-button:disabled {
   max-height: 9em;
   overflow-y: auto;
 }
+
+.obs-quick {
+  display:flex; flex-wrap:wrap; align-items:center; gap:12px;
+  padding:12px; margin:12px 0; border:1px solid var(--obs-border2);
+  border-radius:8px; color:var(--obs-text); font-size:14px;
+}
+.obs-quick a { margin-left:auto; color:var(--obs-accent2); }
+.obs-quick .status-button {
+  --quick-color: red;
+  min-width: min(27ch, 100%);
+  box-sizing: border-box;
+  background: var(--quick-color) !important;
+  color: white !important;
+}
+.obs-quick .status-button[data-phase="moving"] {
+  --quick-color: orange;
+  color: #141414 !important;
+}
+.obs-quick .status-button[data-phase="done"] { --quick-color: green; }
+.obs-quick .status-button[data-phase]:not([data-phase="idle"]) { opacity: 1; }
+.obs-quick .status-button:not(:disabled):hover {
+  background: var(--quick-color) !important;
+  filter: brightness(1.1);
+}
+#quick-error:not(:empty) { flex-basis:100%; color:#ffbd75; }

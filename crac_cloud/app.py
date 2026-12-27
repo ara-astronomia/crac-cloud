@@ -20,6 +20,7 @@ from .routers import (
     ups_router,
     map_router,
     cover_mirror_router,
+    scheduler_router,
 )
 from fastapi.responses import HTMLResponse
 
@@ -80,6 +81,7 @@ app.include_router(telescope_router.router)
 app.include_router(ups_router.router)
 app.include_router(map_router.router) #, prefix="/maps", tags=["maps"])
 app.include_router(cover_mirror_router.router)
+app.include_router(scheduler_router.router)
 
 @app.get("/health")
 async def health():

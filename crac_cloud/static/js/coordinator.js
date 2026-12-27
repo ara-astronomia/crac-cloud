@@ -1,6 +1,7 @@
 /** coordinator.js - The only file the page loads (besides D3): it wires the
  *  modules together and owns the polling timings. */
 
+import { initQuickActions } from './quick_actions.js';
 import { initRoofControl, updateRoofUI }             from './roof_control.js';
 import { initCurtains, updateCurtainsUI, updateRoofBackground } from './curtains.js';
 import { initTelescopeControl, updateTelescopeUI }    from './telescope_control.js';
@@ -293,6 +294,11 @@ async function init() {
     initCoverMirror();
     initUps();
     initMaps();
+    if (typeof schedulerPlan !== 'undefined') {
+        initQuickActions(schedulerPlan);
+    } else {
+        document.getElementById('quick-state').textContent = 'Comandi rapidi non disponibili';
+    }
 
     setTimeout(() => schedule(pollHealth,       INTERVALS.health),       0);
     setTimeout(() => schedule(pollTelescope,    INTERVALS.telescope),    250);
