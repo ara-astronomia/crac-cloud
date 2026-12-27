@@ -347,14 +347,14 @@ requires-dist = [
     { name = "astropy" },
     { name = "astroquery", specifier = ">=0.4.11" },
     { name = "autopep8", marker = "extra == 'dev'", specifier = ">=1.6" },
-    { name = "crac-protobuf", git = "https://github.com/ara-astronomia/crac-protobuf?rev=0.1.23" },
+    { name = "crac-protobuf", git = "https://github.com/ara-astronomia/crac-protobuf?rev=0.2.0" },
     { name = "fastapi", specifier = ">=0.117.1" },
     { name = "grpcio", specifier = ">=1.80.0" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "matplotlib" },
     { name = "numpy" },
-    { name = "protobuf", specifier = ">=5.27.1" },
+    { name = "protobuf", specifier = ">=6.31.1" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "python-dotenv", specifier = ">=1.1.1" },
     { name = "uvicorn", specifier = ">=0.37.0" },
@@ -363,8 +363,8 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "crac-protobuf"
-version = "0.1.23"
-source = { git = "https://github.com/ara-astronomia/crac-protobuf?rev=0.1.23#ed2c08a4bf3200ab4ecf0603ffe6ccdeb259e6e2" }
+version = "0.2.0"
+source = { git = "https://github.com/ara-astronomia/crac-protobuf?rev=0.2.0#f22bed22a6abc7a086f9b279015608f0b83d97ef" }
 
 [[package]]
 name = "cryptography"
