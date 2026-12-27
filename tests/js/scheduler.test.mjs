@@ -279,3 +279,48 @@ test('Scheduler INDIGO retains a group and its position across JSON export', () 
     assert.throws(()=>scheduler.taskRow([tasks[0],tasks[0]]));
     assert.throws(()=>scheduler.taskRow([]));
 });
+
+test('online poll keeps the last known run when the read fails', async () => {
+    const {readFileSync} = await import('node:fs');
+    const {runInNewContext} = await import('node:vm');
+    class Element {
+        style = {};
+        children = [];
+        textContent = '';
+        disabled = false;
+        append(...items) { this.children.push(...items); }
+        replaceChildren(...items) { this.children = items; }
+        add(option) { this.append(option); }
+        setAttribute() {}
+        click() {}
+    }
+    const root = new URL('../../crac_cloud/static/',import.meta.url);
+    const html = readFileSync(new URL('scheduler.html',root),'utf8');
+    const nodes = Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(m=>[m[1],new Element()]));
+    nodes.name.value = 'Night';
+    let next;
+    let fail = false;
+    const run = {run_id:'r1',state:'RUNNING',name:'Night',step_number:1,detail:'Park'};
+    const context = {
+        Blob, URL:{createObjectURL(){ return 'blob:test'; }},
+        setTimeout:(fn)=>{ next = fn; },
+        schedulerPlan:scheduler, location:{protocol:'http:'}, Option:Element, confirm:()=>true,
+        crypto:{getRandomValues:arr=>arr.fill(1)}, AbortSignal,
+        fetch:async path => fail
+            ? {ok:false,status:504,json:async()=>({detail:'late'})}
+            : {ok:true,json:async()=> path==='/scheduler/current' ? run : {valid:true,errors:[],warnings:[]}},
+        localStorage:{getItem:()=>null,setItem:()=>{}},
+        document:{getElementById:id=>nodes[id],createElement:()=>new Element()},
+    };
+    context.schedulerGantt = runInNewContext(readFileSync(new URL('js/scheduler-gantt.js',root),'utf8')+'\nschedulerGantt',context);
+    runInNewContext(readFileSync(new URL('js/scheduler.js',root),'utf8'),context);
+    for (let i=0;i<20 && !nodes.status.textContent.includes('Night');i++)
+        await new Promise(r=>setImmediate(r));
+    assert.match(nodes.status.textContent,/Night/);
+    assert.ok(!nodes.stop.disabled);
+    fail = true;
+    await next();
+    for (let i=0;i<20;i++) await new Promise(r=>setImmediate(r));
+    assert.match(nodes.status.textContent,/non raggiungibile/);
+    assert.ok(!nodes.stop.disabled);
+});

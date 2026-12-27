@@ -76,3 +76,39 @@ test('dashboard runs one configured preset per click and follows the server', as
     await next();
     assert.ok(open.disabled && close.disabled);
 });
+
+test('http errors surface the server detail and keep the buttons disabled', async t => {
+    const open = {dataset:{}}, close = {dataset:{}};
+    const nodes = {'quick-open':open, 'quick-close':close, 'quick-state':{}, 'quick-error':{}};
+    globalThis.document = {getElementById:id=>nodes[id]};
+    t.after(()=>delete globalThis.document);
+    t.mock.method(globalThis,'setTimeout',()=>{});
+    t.mock.method(globalThis,'fetch',async ()=>(
+        {ok:false, status:504, json:async()=>({detail:'Risposta dello Scheduler in ritardo'})}));
+    await initQuickActions(scheduler);
+    assert.match(nodes['quick-state'].textContent,/Risposta dello Scheduler in ritardo/);
+    assert.ok(open.disabled && close.disabled);
+});
+
+test('a rejected start shows the error and re-enables the controls on the next read', async t => {
+    const open = {dataset:{}}, close = {dataset:{}};
+    const nodes = {'quick-open':open, 'quick-close':close, 'quick-state':{}, 'quick-error':{}};
+    globalThis.document = {getElementById:id=>nodes[id]};
+    t.after(()=>delete globalThis.document);
+    let next;
+    t.mock.method(globalThis,'setTimeout',fn=>{ next = fn; });
+    let failStart = true;
+    const catalog = {mock_without_mirror:true, revision:'rev',slots:[{key:'mount',selected:'Mount',choices:['Mount']} ]};
+    t.mock.method(globalThis,'fetch',async (path,options)=>{
+        if (path === '/scheduler/start' && failStart)
+            return {ok:false, status:409, json:async()=>({detail:'Sequenza già attiva'})};
+        if (path === '/scheduler/devices') return {ok:true,json:async()=>catalog};
+        return {ok:true,json:async()=>({available_action:'QUICK_OPEN'})};
+    });
+    await initQuickActions(scheduler);
+    await open.onclick();
+    assert.match(nodes['quick-error'].textContent,/Sequenza già attiva/);
+    failStart = false;
+    await next();
+    assert.ok(!open.disabled);
+});
