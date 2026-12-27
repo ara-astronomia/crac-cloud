@@ -10,8 +10,9 @@ test('dashboard runs one configured preset per click and follows the server', as
     globalThis.document = {getElementById:id=>nodes[id]};
     t.after(()=>delete globalThis.document);
     let next;
-    t.mock.method(globalThis,'setTimeout',fn=>{ next = fn; });
+    t.mock.method(globalThis,'setTimeout',fn=>{ if (fn.name === 'poll') next = fn; });
     let current = {available_action:'QUICK_OPEN'};
+    let roofStatus = 'ROOF_OPENED';
     const starts = [];
     const choices = [];
     t.mock.method(globalThis,'fetch',async (path,options)=>{
@@ -21,6 +22,7 @@ test('dashboard runs one configured preset per click and follows the server', as
             starts.push(JSON.parse(options.body));
             current = {state:'RUNNING',name:starts.at(-1).plan.name};
         }
+        if (path === '/roof/status') return {ok:true,json:async()=>({status:roofStatus})};
         return {ok:true,json:async()=>path === '/scheduler/devices' ? catalog : current};
     });
     await initQuickActions(scheduler, schedulerApi);
@@ -53,6 +55,7 @@ test('dashboard runs one configured preset per click and follows the server', as
     assert.equal(close.textContent,'Osservatorio in chiusura');
     assert.equal(close.dataset.phase,'moving');
     assert.equal(open.dataset.phase,'idle');
+    roofStatus = 'ROOF_CLOSED';
     current = {...current,state:'COMPLETED',available_action:'QUICK_OPEN'};
     await next();
     assert.equal(close.textContent,'Osservatorio Chiuso');
@@ -76,6 +79,27 @@ test('dashboard runs one configured preset per click and follows the server', as
     current = {};
     await next();
     assert.ok(open.disabled && close.disabled);
+});
+
+test('a completed opening is not done when the roof has been closed again', async t => {
+    const open = {dataset:{}}, close = {dataset:{}};
+    const nodes = {'quick-open':open, 'quick-close':close, 'quick-state':{}, 'quick-error':{}};
+    globalThis.document = {getElementById:id=>nodes[id]};
+    t.after(()=>delete globalThis.document);
+    let next;
+    t.mock.method(globalThis,'setTimeout',fn=>{ if (fn.name === 'poll') next = fn; });
+    let roofStatus = 'ROOF_CLOSED';
+    const current = {available_action:'QUICK_CLOSE', state:'COMPLETED', name:'Apertura Osservatorio',
+        quick_message:'Roof open', detail:'Sequence completed'};
+    t.mock.method(globalThis,'fetch',async path=>{
+        if (path === '/roof/status') return {ok:true,json:async()=>({status:roofStatus})};
+        return {ok:true,json:async()=>current};
+    });
+    await initQuickActions(scheduler, schedulerApi);
+    assert.notEqual(open.dataset.phase,'done');
+    roofStatus = 'ROOF_OPENED';
+    await next();
+    assert.equal(open.dataset.phase,'done');
 });
 
 test('closing preset includes the mirror when the catalog has one', async t => {
@@ -127,7 +151,7 @@ test('a rejected start shows the error and re-enables the controls on the next r
     globalThis.document = {getElementById:id=>nodes[id]};
     t.after(()=>delete globalThis.document);
     let next;
-    t.mock.method(globalThis,'setTimeout',fn=>{ next = fn; });
+    t.mock.method(globalThis,'setTimeout',fn=>{ if (fn.name === 'poll') next = fn; });
     let failStart = true;
     const catalog = {mock_without_mirror:true, revision:'rev',slots:[{key:'mount',selected:'Mount',choices:['Mount']} ]};
     t.mock.method(globalThis,'fetch',async (path,options)=>{

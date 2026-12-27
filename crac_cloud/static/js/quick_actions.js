@@ -1,4 +1,5 @@
 import { enableCommand } from './command_lock.js';
+import { roofApi } from './api.js';
 
 const actions = {
     QUICK_OPEN: ['quick-open', 'openPlan', 'Apertura Osservatorio', 'Osservatorio in apertura', 'Osservatorio Aperto'],
@@ -12,7 +13,7 @@ export function initQuickActions(planTools, api = globalThis.schedulerApi) {
     let pending = false;
     let generation = 0;
 
-    function display(run) {
+    function display(run, roofStatus) {
         const active = ['RUNNING','PAUSED'].includes(run.state);
         for (const [key,[id,,idle,moving,done]] of Object.entries(actions)) {
             const button = el(id);
@@ -20,7 +21,7 @@ export function initQuickActions(planTools, api = globalThis.schedulerApi) {
             const transition = matching && active;
             const completed = matching && run.state === 'COMPLETED'
                 && run.available_action !== key
-                && !(key === 'QUICK_OPEN' && run.quick_message?.startsWith('Tetto chiuso'));
+                && roofStatus === (key === 'QUICK_OPEN' ? 'ROOF_OPENED' : 'ROOF_CLOSED');
             button.dataset.phase = transition ? 'moving' : completed ? 'done' : 'idle';
             button.textContent = transition ? moving : completed ? done : idle;
             enableCommand(button, !pending && !active && run.available_action === key);
@@ -34,13 +35,16 @@ export function initQuickActions(planTools, api = globalThis.schedulerApi) {
 
     async function refresh() {
         const token = ++generation;
-        const run = await request('current').catch(e => ({
-            quick_message: e.status === 504 ? e.message : e.name === 'TypeError' ? 'Scheduler non raggiungibile' :
-                e.name === 'TimeoutError' ? 'Stato dello Scheduler in ritardo' :
-                'Scheduler non raggiungibile · ' + e.message,
-        }));
+        const [run, roof] = await Promise.all([
+            request('current').catch(e => ({
+                quick_message: e.status === 504 ? e.message : e.name === 'TypeError' ? 'Scheduler non raggiungibile' :
+                    e.name === 'TimeoutError' ? 'Stato dello Scheduler in ritardo' :
+                    'Scheduler non raggiungibile · ' + e.message,
+            })),
+            roofApi.getStatus(),
+        ]);
         if (token !== generation || pending) return;
-        display(run);
+        display(run, roof.status);
     }
 
     async function launch(key) {
