@@ -125,11 +125,12 @@ test('closing preset includes the mirror when the catalog has one', async t => {
     assert.equal(starts.length,1);
     const steps = starts[0].plan.steps;
     const mirrorClose = steps.findIndex(s=>s.command?.cover_mirror?.action === 'CLOSE_COVER_MIRROR');
-    const roofClosed = steps.findIndex(s=>s.wait?.condition === 'ROOF_CLOSED');
     const disconnect = steps.findIndex(s=>s.command?.telescope?.action === 'TELESCOPE_DISCONNECT');
-    assert.ok(mirrorClose > roofClosed);
+    const powerOff = steps.findIndex(s=>s.command?.button?.type === 'TELE_SWITCH'
+        && s.command?.button?.action === 'TURN_OFF');
+    assert.ok(mirrorClose > disconnect);
     assert.equal(steps[mirrorClose+1].wait?.condition,'MIRROR_CLOSED');
-    assert.ok(mirrorClose < disconnect);
+    assert.ok(mirrorClose < powerOff);
 });
 
 test('http errors surface the server detail and keep the buttons disabled', async t => {

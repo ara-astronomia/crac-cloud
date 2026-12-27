@@ -174,26 +174,26 @@ test('each INDIGO role has independent connect and disconnect actions', () => {
     assert.equal(new Set(result.plan.steps.map(s=>s.command.indigo_agent.device+':'+s.command.indigo_agent.connect)).size,12);
 });
 
-test('shutdown confirms roof before disconnect and releases all configured roles after polling', () => {
+test('shutdown confirms roof before disconnect, releases roles and closes the mirror before power off', () => {
     const keys = ['mount','camera','filterwheel','focuser','guide_camera','guider'];
     assert.deepEqual(scheduler.preset('closePlan',keys), [
         'telescope:PARK_POSITION','PARKED','curtains:DISABLE','CURTAINS_DOWN','SAFE_POSITION',
-        'roof:CLOSE','ROOF_CLOSED','cover_mirror:CLOSE_COVER_MIRROR','MIRROR_CLOSED',
-        'telescope:TELESCOPE_DISCONNECT',
+        'roof:CLOSE','ROOF_CLOSED','telescope:TELESCOPE_DISCONNECT',
         'indigo_agent:GUIDER:disconnect','indigo_agent:GUIDE_CAMERA:disconnect',
         'indigo_agent:FOCUSER:disconnect','indigo_agent:FILTERWHEEL:disconnect',
         'indigo_agent:CAMERA:disconnect','indigo_agent:MOUNT:disconnect',
+        'cover_mirror:CLOSE_COVER_MIRROR','MIRROR_CLOSED',
         'button:TELE_SWITCH:TURN_OFF','button:CCD_SWITCH:TURN_OFF',
     ]);
 });
 
-test('closePlan closes the mirror before disconnecting, unless the catalog has none', () => {
+test('closePlan closes the mirror before power off, unless the catalog has none', () => {
     const keys = ['mount','camera'];
     const withMirror = scheduler.preset('closePlan',keys);
     const close = withMirror.indexOf('cover_mirror:CLOSE_COVER_MIRROR');
-    assert.ok(close > withMirror.indexOf('ROOF_CLOSED'));
+    assert.ok(close > withMirror.indexOf('telescope:TELESCOPE_DISCONNECT'));
     assert.equal(withMirror[close+1],'MIRROR_CLOSED');
-    assert.ok(close < withMirror.indexOf('telescope:TELESCOPE_DISCONNECT'));
+    assert.equal(withMirror[close+2],'button:TELE_SWITCH:TURN_OFF');
     const withoutMirror = scheduler.preset('closePlan',keys,false);
     assert.ok(!withoutMirror.some(k=>k.startsWith('cover_mirror')||k.startsWith('MIRROR')));
     assert.equal(withoutMirror.length,withMirror.length-2);

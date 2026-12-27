@@ -77,12 +77,12 @@ const schedulerPlan = (() => {
             kinds.splice(kinds.indexOf('INDIGO_AVAILABLE'),0,...keys.map(k => deviceAction(k,true)));
         }
         if (id === 'closePlan') {
-            if (mirror) {
-                kinds.splice(kinds.indexOf('telescope:TELESCOPE_DISCONNECT'),0,
-                             'cover_mirror:CLOSE_COVER_MIRROR','MIRROR_CLOSED');
-            }
             kinds.splice(kinds.indexOf('button:TELE_SWITCH:TURN_OFF'),0,
                          ...keys.reverse().map(k => deviceAction(k,false)));
+            if (mirror) {
+                kinds.splice(kinds.indexOf('button:TELE_SWITCH:TURN_OFF'),0,
+                             'cover_mirror:CLOSE_COVER_MIRROR','MIRROR_CLOSED');
+            }
         }
         return kinds;
     }
