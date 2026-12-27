@@ -41,7 +41,7 @@ class SchedulerClient:
             elif operation == "SaveDevices":
                 requests[operation] = pb.DeviceSelection
             request = ParseDict(data, requests[operation]())
-        except (ParseError, TypeError, ValueError) as exc:
+        except (ParseError, TypeError, ValueError, KeyError) as exc:
             raise ValueError("Invalid scheduler request") from exc
         timeout = FAST_READ_TIMEOUT if operation == "Current" else COMMAND_TIMEOUT
         return MessageToDict(getattr(self.stub, operation)(request, timeout=timeout),
