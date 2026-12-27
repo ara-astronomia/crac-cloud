@@ -20,4 +20,5 @@ const schedulerApi = (() => {
     }
     return {call};
 })();
+if (typeof globalThis !== 'undefined') globalThis.schedulerApi = schedulerApi;
 if (typeof module !== 'undefined') module.exports = schedulerApi;

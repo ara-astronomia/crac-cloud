@@ -1,6 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import schedulerApi from '../../crac_cloud/static/js/scheduler-api.js';
+import schedulerPlan from '../../crac_cloud/static/js/scheduler-plan.js';
+import {initQuickActions} from '../../crac_cloud/static/js/quick_actions.js';
 
 function mockFetch(t, handler) {
     const calls = [];
@@ -46,4 +50,23 @@ test('a non-string detail falls back to a readable message', async t => {
 test('a missing detail falls back to a readable message', async t => {
     mockFetch(t, async () => ({ok: false, status: 503, json: async () => ({})}));
     await assert.rejects(schedulerApi.call('current'), /Scheduler non disponibile/);
+});
+
+test('the classic script exposes schedulerApi on globalThis for the ES modules', () => {
+    const source = readFileSync(new URL('../../crac_cloud/static/js/scheduler-api.js', import.meta.url), 'utf8');
+    const context = {fetch: async () => ({ok: true, json: async () => ({})}), AbortSignal};
+    runInNewContext(source, context);
+    assert.equal(typeof context.schedulerApi, 'object');
+    assert.equal(typeof context.schedulerApi.call, 'function');
+});
+
+test('initQuickActions with one argument works when the classic script set the global', async t => {
+    const nodes = {'quick-open': {dataset: {}}, 'quick-close': {dataset: {}}, 'quick-state': {}, 'quick-error': {}};
+    globalThis.document = {getElementById: id => nodes[id]};
+    globalThis.schedulerApi = schedulerApi;
+    t.after(() => { delete globalThis.document; delete globalThis.schedulerApi; });
+    t.mock.method(globalThis, 'setTimeout', () => {});
+    t.mock.method(globalThis, 'fetch', async () => ({ok: true, json: async () => ({available_action: 'QUICK_NONE'})}));
+    await initQuickActions(schedulerPlan);
+    assert.equal(nodes['quick-state'].textContent, 'Comandi rapidi non disponibili');
 });
