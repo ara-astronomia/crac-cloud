@@ -47,6 +47,43 @@ jobs:
         run: node --test tests/js/*.test.mjs
         timeout-minutes: 5
 
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      # Only the Python files changed by the push/PR are linted, so
+      # pre-existing style debt in untouched files never blocks a merge.
+      - name: Ruff on modified Python files
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="origin/${{ github.base_ref }}...HEAD"
+          elif [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
+            # First push of a new branch: compare with the default branch.
+            range="origin/main...HEAD"
+          else
+            range="${{ github.event.before }}..HEAD"
+          fi
+          files=$(git diff --name-only --diff-filter=ACM "$range" -- '*.py')
+          if [ -z "$files" ]; then
+            echo "No modified Python files: lint skipped"
+            exit 0
+          fi
+          echo "Modified files:"; echo "$files"
+          uv run --no-sync ruff check $files
+
   build-and-push:
     needs: test
     runs-on: ubuntu-latest
