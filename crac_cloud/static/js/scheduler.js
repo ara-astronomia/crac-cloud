@@ -215,7 +215,7 @@
                 return;
             }
             const keys = Object.keys(devices);
-            rows.push(...schedulerPlan.preset(id,keys,el('configured').mirror !== false).map(row));
+            rows.push(...schedulerPlan.presetRows(id,keys,el('configured').mirror !== false));
             draw();
         };
     }

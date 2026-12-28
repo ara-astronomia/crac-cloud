@@ -153,7 +153,7 @@ test('INDIGO presets place configured roles between power and CRaC polling', () 
     const opening = scheduler.preset('openPlan',keys);
     const closing = scheduler.preset('closePlan',keys);
     assert.deepEqual(opening, [
-        'button:TELE_SWITCH:TURN_ON','button:CCD_SWITCH:TURN_ON',
+        'button:TELE_SWITCH:TURN_ON','button:CCD_SWITCH:TURN_ON','DELAY',
         'indigo_agent:MOUNT:connect','indigo_agent:CAMERA:connect','indigo_agent:FILTERWHEEL:connect',
         'indigo_agent:FOCUSER:connect','INDIGO_AVAILABLE','telescope:TELESCOPE_CONNECT','CONNECTED',
         'roof:OPEN','ROOF_OPENED','curtains:ENABLE',
@@ -164,6 +164,19 @@ test('INDIGO presets place configured roles between power and CRaC polling', () 
     assert.ok(!opening.includes('indigo_agent:GUIDER:connect'));
     assert.deepEqual(scheduler.preset('openPlan'), macros.openPlan);
 
+});
+
+test('opening preset waits for the mount boot before connecting', () => {
+    const rows = scheduler.presetRows('openPlan',['mount']);
+    const delay = rows.findIndex(r => r.kind === 'DELAY');
+    assert.ok(delay > rows.findIndex(r => r.kind === 'button:CCD_SWITCH:TURN_ON'));
+    assert.ok(delay < rows.findIndex(r => r.kind === 'indigo_agent:MOUNT:connect'));
+    assert.equal(rows[delay].seconds,20);
+    assert.equal(row('DELAY').seconds,60);
+    assert.ok(!scheduler.presetRows('closePlan',['mount']).some(r => r.kind === 'DELAY'));
+    const {plan,errors} = compile('Apertura Osservatorio',rows);
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(plan.steps[2],{wait:{delay_seconds:20}});
 });
 
 test('each INDIGO role has independent connect and disconnect actions', () => {
