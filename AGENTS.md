@@ -90,7 +90,13 @@ Any config key can be overridden with env vars using the pattern `{SECTION}_{KEY
 
 ## Protobuf / gRPC
 
-Stubs are generated from the custom `crac-protobuf` package (GitHub dependency pinned to a **tag** in `pyproject.toml`, e.g. `@0.1.22` — never `@main`: moving to a new contract must be an explicit commit, not a side effect of `uv lock --upgrade`. To test against work in progress, point it at that branch temporarily and put the tag back before merging). The generated `*_pb2.py` stubs ship inside that package: nothing is generated in this repo, and `crac_cloud/grpc_cloud/` holds only the clients that wrap them. A new contract means a new tag.
+Stubs are generated from the custom `crac-protobuf` package (GitHub dependency pinned to a **tag** in `pyproject.toml`, e.g. `@0.2.0` — never `@main`: moving to a new contract must be an explicit commit, not a side effect of `uv lock --upgrade`. To test against work in progress, point it at that branch temporarily and put the tag back before merging). The generated `*_pb2.py` stubs ship inside that package: nothing is generated in this repo, and `crac_cloud/grpc_cloud/` holds only the clients that wrap them. A new contract means a new tag.
+
+If every `/scheduler/*` route answers 503 "Scheduler non raggiungibile", the
+crac-server you are pointing at has the scheduler service disabled: it is
+registered only when `CRAC_SCHEDULER_ENABLED` is `1`/`on`/`true` (server
+side, see `crac-server/docs/scheduler.md`). Check the server environment
+first; the cloud needs no extra configuration for the scheduler.
 
 Every stub call passes a `timeout` from `grpc_cloud/rpc.py`: `FAST_READ_TIMEOUT` for polled reads, `SLOW_READ_TIMEOUT` for UPS and weather, `COMMAND_TIMEOUT` for actions. Without one, a hung crac-server holds the request with no limit.
 
