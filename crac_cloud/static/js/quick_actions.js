@@ -67,7 +67,7 @@ export function initQuickActions(planTools, api = globalThis.schedulerApi) {
                     return;
                 }
             }
-            const rows = planTools.presetRows(preset,keys,!catalog.mock_without_mirror);
+            const rows = planTools.preset(preset,keys,!catalog.mock_without_mirror).map(planTools.row);
             const {plan,errors} = planTools.compile(name,rows);
             if (errors.length) throw Error(errors.join(' '));
             plan.device_revision = catalog.revision;

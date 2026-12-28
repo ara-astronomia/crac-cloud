@@ -64,7 +64,7 @@ const schedulerPlan = (() => {
         CURTAINS_DOWN:'Tende abbassate', MANUAL:'Conferma manuale', AIN_FINISHED:'Completamento sequenza INDIGO',
     };
     const macros = {
-        openPlan:['button:TELE_SWITCH:TURN_ON','button:CCD_SWITCH:TURN_ON','DELAY',
+        openPlan:['button:TELE_SWITCH:TURN_ON','button:CCD_SWITCH:TURN_ON',
                   'INDIGO_AVAILABLE','telescope:TELESCOPE_CONNECT','CONNECTED','roof:OPEN','ROOF_OPENED','curtains:ENABLE'],
         closePlan:['telescope:PARK_POSITION','PARKED','curtains:DISABLE','CURTAINS_DOWN','SAFE_POSITION',
                    'roof:CLOSE','ROOF_CLOSED','telescope:TELESCOPE_DISCONNECT',
@@ -85,16 +85,6 @@ const schedulerPlan = (() => {
             }
         }
         return kinds;
-    }
-    // Boot wait for the mount electronics after power-on, before connecting.
-    const PRESET_DELAY_SECONDS = {openPlan: 20};
-    function presetRows(id, keys, mirror) {
-        return preset(id, keys, mirror).map(kind => {
-            const r = row(kind);
-            if (kind === 'DELAY' && PRESET_DELAY_SECONDS[id] != null)
-                r.seconds = PRESET_DELAY_SECONDS[id];
-            return r;
-        });
     }
     const hints = {
         'button:TELE_SWITCH:TURN_ON':'Connetti i dispositivi INDIGO dopo l’accensione degli alimentatori.',
@@ -251,7 +241,7 @@ const schedulerPlan = (() => {
         readMacro(text);
         return text;
     }
-    return {taskRow, ainRow, commands, conditions, macros, roles, deviceAction, preset, presetRows, row,
+    return {taskRow, ainRow, commands, conditions, macros, roles, deviceAction, preset, row,
             compile, readMacro, writeMacro, autolightKinds};
 })();
 if (typeof module !== 'undefined') module.exports = schedulerPlan;
