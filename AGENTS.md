@@ -23,6 +23,9 @@ node --test tests/js/*.test.mjs
 # Format code
 uv run autopep8 --in-place --recursive crac_cloud/
 
+# Lint Python (ruff, default rules; the CI job gates only modified files)
+uv run ruff check crac_cloud/ tests/
+
 # Container against the local simulated stack
 docker compose -f ../crac-test-stack/docker-compose.yml up -d crac-cloud
 ```
@@ -46,10 +49,16 @@ means Python *and* JS passed. Run them locally anyway before pushing — the
 round trip through Actions is slower than `uv run pytest`, and a push from a
 fork does not trigger the workflow in this repo.
 
+A separate `lint` job in the same workflow runs `ruff check` (default rules)
+only on the Python files changed by the push or PR, so style debt in
+untouched files never blocks a merge. JavaScript files are not linted: the
+project has no JS linter.
+
 `main` is protected: no direct pushes, every change goes through a PR, and
-the `test` check must be green and the branch up to date before the merge
-button unlocks. It applies to admins too — an emergency bypass means turning
-the rule off in the repo settings, not pushing past it.
+the required checks must be green and the branch up to date before the merge
+button unlocks. Required checks live in Settings → Branches → main: `test`
+today, `lint` to be added there. It applies to admins too — an emergency
+bypass means turning the rule off in the repo settings, not pushing past it.
 
 The image is a separate job: `build-and-push` needs `test` and only fires on
 `main`, on a `v*` tag, or on a PR labelled `build-docker` (a one-off build

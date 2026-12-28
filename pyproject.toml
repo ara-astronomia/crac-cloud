@@ -37,6 +37,7 @@ dev = [
     "autopep8 >=1.6",
     "pytest >=8.0",
     "httpx >=0.27",
+    "ruff ~=0.14.0",
 ]
 
 [tool.pytest.ini_options]
