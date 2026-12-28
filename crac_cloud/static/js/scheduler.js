@@ -102,13 +102,16 @@
             line.className = 'row';
             li.append(line);
             el('steps').append(li);
-            function field(label, type, prop) {
+            function field(label, type, prop, range) {
                 const wrap = document.createElement('label');
                 const input = document.createElement('input');
                 input.type = type;
                 const attr = type === 'checkbox' ? 'checked' : 'value';
                 input[attr] = r[prop];
-                if (type === 'number') input.min = 1;
+                if (type === 'number') {
+                    input.min = range ? range[0] : 1;
+                    if (range) input.max = range[1];
+                }
                 input.oninput = () => { r[prop] = input[attr]; changed(); };
                 wrap.append(label + ' ', input);
                 line.append(wrap);
@@ -173,7 +176,7 @@
             if (r.kind === 'TIME') field('Data e ora','datetime-local','time');
             if (r.kind === 'DELAY') field('Secondi','number','seconds');
             if (Object.hasOwn(conditions,r.kind)) {
-                field('Timeout (s)','number','seconds');
+                field('Timeout (s)','number','seconds',[20,300]);
                 if (!['MANUAL','AIN_FINISHED'].includes(r.kind)) field('Nuova transizione','checkbox','transition');
             }
             if (autolightKinds.includes(r.kind)) field('AutoLight','checkbox','autolight');

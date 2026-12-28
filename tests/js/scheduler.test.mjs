@@ -12,7 +12,7 @@ test('active steps keep their order and autolight is specific to park/flat', () 
     assert.deepEqual(result.errors,[]);
     assert.deepEqual(result.plan,{name:'Flat',steps:[
         {command:{telescope:{action:'FLAT_POSITION',autolight:true}}},
-        {wait:{condition:'FLAT_POSITION',timeout_seconds:900,require_transition:false}},
+        {wait:{condition:'FLAT_POSITION',timeout_seconds:60,require_transition:false}},
         {command:{button:{type:'FLAT_LIGHT',action:'TURN_ON'}}},
     ]});
 });
@@ -177,6 +177,22 @@ test('opening preset waits for the mount boot before connecting', () => {
     const {plan,errors} = compile('Apertura Osservatorio',rows);
     assert.deepEqual(errors,[]);
     assert.deepEqual(plan.steps[2],{wait:{delay_seconds:20}});
+});
+
+test('condition timeouts are limited to 20-300 seconds, delays are free', () => {
+    assert.equal(row('PARKED').seconds,60);
+    assert.equal(row('DELAY').seconds,60);
+    for (const seconds of [10,301,1.5]) {
+        const {errors} = compile('T',[{...row('PARKED'),seconds}]);
+        assert.equal(errors.length,1);
+    }
+    for (const seconds of [20,300]) {
+        const {errors} = compile('T',[{...row('PARKED'),seconds}]);
+        assert.deepEqual(errors,[]);
+    }
+    assert.deepEqual(compile('T',[{...row('DELAY'),seconds:10}]).errors,[]);
+    assert.throws(() => scheduler.readMacro(JSON.stringify({format:'crac.macro',version:1,name:'T',
+        actions:[{kind:'PARKED',seconds:900,transition:false}]})));
 });
 
 test('each INDIGO role has independent connect and disconnect actions', () => {

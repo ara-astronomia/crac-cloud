@@ -106,7 +106,7 @@ const schedulerPlan = (() => {
         'roof:CLOSE':'Verifica gli ingombri anche durante tracking e PARK a tetto chiuso.',
     };
     function row(kind) {
-        return {kind, enabled:true, seconds:kind === 'DELAY' ? 60 : 900,
+        return {kind, enabled:true, seconds:60,
                 time:'', transition:false, autolight:false, ...(kind === 'AIN' ? {filename:'',source:'',wait:true} : {})};
     }
     function taskRow(tasks) {
@@ -174,11 +174,12 @@ const schedulerPlan = (() => {
                 wait.until_unix_ms = String(ms);
             } else {
                 const seconds = Number(r.seconds);
-                if (!Number.isInteger(seconds) || seconds < 1 || seconds > 4294967295) fail('Inserisci secondi interi positivi.');
                 if (k === 'DELAY') {
+                    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 4294967295) fail('Inserisci secondi interi positivi.');
                     wait.delay_seconds = seconds;
                     earliest += seconds * 1000;
                 } else if (Object.hasOwn(conditions,k)) {
+                    if (!Number.isInteger(seconds) || seconds < 20 || seconds > 300) fail('Timeout fra 20 e 300 secondi.');
                     wait.condition = k;
                     wait.timeout_seconds = seconds;
                     wait.require_transition = !['MANUAL','AIN_FINISHED'].includes(k) && !!r.transition;
@@ -221,7 +222,8 @@ const schedulerPlan = (() => {
                     new Date(a.time+'Z').toISOString().slice(0,16) !== a.time || a.time.startsWith('0000')) invalid();
             } else if (k === 'DELAY' || Object.hasOwn(conditions,k)) {
                 fields.push('seconds');
-                if (!Number.isInteger(a.seconds) || a.seconds < 1 || a.seconds > 4294967295) invalid();
+                const min = k === 'DELAY' ? 1 : 20, max = k === 'DELAY' ? 4294967295 : 300;
+                if (!Number.isInteger(a.seconds) || a.seconds < min || a.seconds > max) invalid();
                 if (!['DELAY','MANUAL','AIN_FINISHED'].includes(k)) fields.push('transition');
             } else if (autolightKinds.includes(k)) fields.push('autolight');
             else if (!Object.hasOwn(commands,k)) invalid();
