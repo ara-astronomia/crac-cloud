@@ -20,7 +20,9 @@ class TelescopeClient:
         self.stub = telescope_pb2_grpc.TelescopeStub(self.channel)
 
     def get_autolight_status(self):
-        """Fetches the Autolight flag from the TelescopeService."""
+        """Polls the autolight flag and reports UNKNOWN: TelescopeResponse has no
+        autolight field. The request still carries the flag, which is what drives
+        DOME_LIGHT server-side on every poll."""
         ACTION_FOR_STATUS = 'CHECK_TELESCOPE'
         current_autolight_flag = GLOBAL_CLIENT_STATE.autolight_status
         request = telescope_pb2.TelescopeRequest(
@@ -29,17 +31,10 @@ class TelescopeClient:
         )
 
         try:
-            response = self.stub.SetAction(request, timeout=FAST_READ_TIMEOUT)
-            logger.debug(f"telescope_cloud response: {response}")
-            logger.debug(f"autolight status: {response.autolight}")
-            return {
-                "key": "KEY_AUTOLIGHT",
-                "status": "ON" if response.speed == telescope_pb2.TelescopeSpeed.SPEED_TRACKING else "OFF",
-                "is_checkbox": True
-            }
+            self.stub.SetAction(request, timeout=FAST_READ_TIMEOUT)
         except Exception as e:
             logger.error(f" ❌ Error while fetching the autolight status: {e}")
-            return {"key": "KEY_AUTOLIGHT", "status": "UNKNOWN"}
+        return {"key": "KEY_AUTOLIGHT", "status": "UNKNOWN"}
 
     def set_action(self, action: telescope_pb2.TelescopeAction, autolight: bool = False):
         """Sends an action (PARK or FLAT) to the telescope."""

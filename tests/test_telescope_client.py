@@ -1,7 +1,10 @@
+import logging
+
 import pytest
 from unittest.mock import MagicMock, patch
 from crac_cloud.grpc_cloud.telescope_cloud import TelescopeClient
 from crac_cloud.grpc_cloud.rpc import FAST_READ_TIMEOUT
+from crac_cloud.state import GLOBAL_CLIENT_STATE
 from crac_protobuf import telescope_pb2, button_pb2
 from tests.conftest import FakeRpcError
 
@@ -107,3 +110,40 @@ class TestGrpcFailuresReturn200WithError:
             result = client.connect()
 
         assert result == {"error": "boom"}
+
+
+class TestGetAutolightStatus:
+    """The poll must survive a response without the autolight field."""
+
+    def test_real_response_without_autolight_field_returns_unknown_without_error_log(self, client, caplog):
+        response = telescope_pb2.TelescopeResponse()
+        with patch.object(client.stub, "SetAction", return_value=response):
+            with caplog.at_level(logging.DEBUG, logger="crac_cloud.grpc_cloud.telescope_cloud"):
+                result = client.get_autolight_status()
+
+        assert result == {"key": "KEY_AUTOLIGHT", "status": "UNKNOWN"}
+        assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+    def test_request_still_carries_the_global_flag(self, client):
+        captured = {}
+
+        def fake_set_action(request, **kwargs):
+            captured["autolight"] = request.autolight
+            return telescope_pb2.TelescopeResponse()
+
+        GLOBAL_CLIENT_STATE.autolight_status = True
+        try:
+            with patch.object(client.stub, "SetAction", side_effect=fake_set_action):
+                client.get_autolight_status()
+        finally:
+            GLOBAL_CLIENT_STATE.autolight_status = False
+
+        assert captured["autolight"] is True
+
+    def test_rpc_failure_returns_unknown_and_logs_the_error(self, client, caplog):
+        with patch.object(client.stub, "SetAction", side_effect=FakeRpcError("boom")):
+            with caplog.at_level(logging.ERROR, logger="crac_cloud.grpc_cloud.telescope_cloud"):
+                result = client.get_autolight_status()
+
+        assert result == {"key": "KEY_AUTOLIGHT", "status": "UNKNOWN"}
+        assert any(r.levelno >= logging.ERROR for r in caplog.records)
