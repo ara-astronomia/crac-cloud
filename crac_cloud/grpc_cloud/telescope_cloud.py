@@ -20,9 +20,7 @@ class TelescopeClient:
         self.stub = telescope_pb2_grpc.TelescopeStub(self.channel)
 
     def get_autolight_status(self):
-        """Polls the autolight flag and reports UNKNOWN: TelescopeResponse has no
-        autolight field. The request still carries the flag, which is what drives
-        DOME_LIGHT server-side on every poll."""
+        """Sends the autolight poll request; the status is always UNKNOWN."""
         ACTION_FOR_STATUS = 'CHECK_TELESCOPE'
         current_autolight_flag = GLOBAL_CLIENT_STATE.autolight_status
         request = telescope_pb2.TelescopeRequest(
